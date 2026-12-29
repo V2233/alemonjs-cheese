@@ -1,0 +1,74 @@
+{
+  "key": "luck",
+  "version": 1,
+  "files": {
+    "冰雾花.gif": {
+      "size": 1279405,
+      "sha256": "9210a0237e53ef1404696094f0282b06703cc5f328e2d4840b89409ae0cf3e04"
+    },
+    "发光髓.gif": {
+      "size": 1215127,
+      "sha256": "ceceb541a763a601985fa2fbb30b82c59f63d600d869817c7164eb056b232803"
+    },
+    "堇瓜.gif": {
+      "size": 1182185,
+      "sha256": "72220fb34fcd1dbd98989e5fb1c1514adab19623e4f09969e56167846b1c2358"
+    },
+    "晶核.gif": {
+      "size": 914096,
+      "sha256": "4e3d8d9a6dbd16b33040888e2ff9405fd3ef44079c05ee2896c7f1a7d7fc406f"
+    },
+    "松果.gif": {
+      "size": 1209832,
+      "sha256": "c67cffd3dd5b17ea50170c3073d21a6de40df809c6d7a9f6c8fffb53075397ab"
+    },
+    "海灵芝.gif": {
+      "size": 1110962,
+      "sha256": "61cc727a15ed06aaf073383ecdc950df11c9f1fa6cd8c7ea5498675161777474"
+    },
+    "海草.gif": {
+      "size": 1142248,
+      "sha256": "b768ce84b2927d4ed66132a953c1dc590ed6c4475ff3057a56dccd93623719d3"
+    },
+    "烈焰花花蕊.gif": {
+      "size": 1181390,
+      "sha256": "18168aa460afd813791f80bb46dd33f18ace442a574157eb8ab1a87d15cd6cdd"
+    },
+    "电气水晶.gif": {
+      "size": 1127109,
+      "sha256": "d7a9a00aa455aa3ae1e974c34a275111e50388cc04d0901b93a1cef43e2c5b4e"
+    },
+    "竹笋.gif": {
+      "size": 1209353,
+      "sha256": "16bbc68ef3d7604d7b0820250f203c1f93a5f644863ddc1791014a7bdb80ae66"
+    },
+    "蒲公英.gif": {
+      "size": 1207023,
+      "sha256": "066ac781ec50346ed99114724b646d6dcbcc36167792a8803584d3e1969dc43c"
+    },
+    "薄荷.gif": {
+      "size": 1191201,
+      "sha256": "52adecc87f6ff07c400a72c10c1f7d85ce2409e9c01d7e9ad179268102edaebb"
+    },
+    "蜥蜴尾巴.gif": {
+      "size": 1210403,
+      "sha256": "20c114c85bef434276edb73bca9b5c8b895e1392f54d7222ff5578c94812574e"
+    },
+    "马尾.gif": {
+      "size": 1125904,
+      "sha256": "5ea87128aed446422593d1576036c7e79c283b931b813717909e25c098c1414b"
+    },
+    "鬼兜虫.gif": {
+      "size": 1229950,
+      "sha256": "e4736d5e4ec839f55ad7cb4a95150491260fb5479349d2ab83fb6053270f3912"
+    },
+    "鸟蛋.gif": {
+      "size": 1195277,
+      "sha256": "c2f80233085f3bd6a81feba5a2f290ea93c31086f441fb365d1084c3f1f4ab43"
+    },
+    "鸣草.gif": {
+      "size": 826085,
+      "sha256": "f2f0d63e8a4cca656f6e1d1576fa9e4cbed978418fbc8b14f7015156caba7177"
+    }
+  }
+}
