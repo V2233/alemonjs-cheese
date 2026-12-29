@@ -4,9 +4,12 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pluginInfo } from '@src/package';
 
-const DatabaseCtor: new (file: string) => Database = createRequire(import.meta.url)(
+// Node 22 返回模块命名空间，部分 Node 24 版本直接返回构造函数。
+type SqliteConstructor = new (file: string) => Database;
+const driver: SqliteConstructor | { default: SqliteConstructor } = createRequire(import.meta.url)(
   'alemonjs-shared-store/better-sqlite3'
-).default;
+);
+const DatabaseCtor = typeof driver === 'function' ? driver : driver.default;
 
 const connections = new Set<Database>();
 export function closeStores() {
