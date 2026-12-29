@@ -61,7 +61,7 @@ export function EmoList({ data, theme }: ListProps) {
       <Container>
         <HeaderBox title="万能头像表情" description="@群友可合成群友头像" />
         <DataBox>
-          <TabLable text="请发送【合成图片[id]】合成" />
+          <TabLable text="点击序号预览，或发送【合成头像+序号】" />
           <div className="list">
             <Item
               classname="item"
@@ -86,7 +86,7 @@ export function EmoList({ data, theme }: ListProps) {
               ))}
             </Item>
           </div>
-          <PageLable text={`当前第 ${data.pageNo} 页`} />
+          <PageLable text={`当前第 ${data.pageNo + 1} 页`} />
         </DataBox>
       </Container>
     </Template>

@@ -1,24 +1,32 @@
-import { rankPage } from '@src/shared/ranking';
+import { pageButtons, type Button } from '@src/infrastructure/platform/buttonLayout';
+import { rankPage, rankText } from '@src/shared/ranking';
 /**
  * 今日运势改命版（SQLite 版）
  */
 
 import { useErrorContext } from '@src/infrastructure/platform/error';
-import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { sendAtImage, sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
 import { sleep } from '@src/shared/utils/index';
 import Cfg from '@src/app/config';
 import { drawLuck, changeTodayLuck, betterFortunes } from '@src/features/luck/service';
 import { ResultCode, useEvent, useMention } from 'alemonjs';
 import { readFileSync } from 'fs';
-import { join } from 'path';
 
-import { pluginInfo } from '@src/package';
-import { useEventStore } from '@src/infrastructure/state/index';
+import { resolveMaterial } from '@src/infrastructure/materials/index';
+import { getGlobalEventStore, useEventStore } from '@src/infrastructure/state/index';
 import { ensureUser, getGroupRank, getUser, resetAllTested } from '@src/features/luck/store';
 import { fortuneList, lots } from '@src/features/luck/rules';
 import LuckHandler from '@src/features/luck/handler';
 
+const gifts: Button[] = [
+  ['祝福@', '祝福', 'input'],
+  ['诅咒@', '诅咒', 'input'],
+];
+const overview: Button[] = [
+  ['今日运势', '今日运势'],
+  ['财富榜', '运势财富榜'],
+];
 export default async () => {
   const [event, next] = useEvent({
     selects: ['message.create', 'private.message.create'],
@@ -49,6 +57,10 @@ export default async () => {
         return;
       }
 
+      if (!getGlobalEventStore()) {
+        await sendAtText('群成员服务暂不可用，请稍后重试。', { buttons: [[['奶酪帮助', '奶酪帮助']]] });
+        return;
+      }
       const store = useEventStore();
       const group = await store.getGroup();
       const members = group?.members || {};
@@ -68,7 +80,7 @@ export default async () => {
           avatar: members[row.userId]?.avatar,
           playerId: row.userId,
           debris: user.debris,
-          nick: members[row.userId]?.username,
+          nick: members[row.userId]?.username || row.userId,
           isTested: user.isTested,
           luckyStar: LuckHandler.luckyStar(starCount),
           luckColor: LuckHandler.starsColor(starCount),
@@ -82,9 +94,23 @@ export default async () => {
         return;
       }
       const data1 = result.data;
-      const img = await Pictures('luckRank', { data: data1 });
-      if (typeof img != 'boolean') await sendAtImage(img);
-      else await sendAtText('图片加载失败');
+      const { currentPage, sliceNum, playerSum, list } = data1;
+      await sendCard({
+        image: Pictures('luckRank', { data: data1 }),
+        fallback: rankText(
+          '运势财富榜',
+          currentPage,
+          sliceNum,
+          list.map((r) => `${r.nick || r.playerId} · ${r.debris} 碎片`)
+        ),
+        buttons: [
+          pageButtons('运势财富榜', currentPage, Math.ceil(playerSum / sliceNum)),
+          [
+            ['今日运势', '今日运势'],
+            ['历史运势', '历史运势'],
+          ],
+        ],
+      });
       return;
     }
 
@@ -110,14 +136,13 @@ export default async () => {
       if (/逆天改命/.test(event.current.MessageText)) {
         if (!user.list.length) {
           await sendAtText('你还没看今天的运势呢，改什么命啊o(≧▽≦o)', {
-            btns: (fbg) =>
-              fbg.addRow().addButton('今日运势', '今日运势').addButton('运势财富榜', '运势财富榜'),
+            buttons: [overview],
           });
           return;
         }
         if (atUser) {
           await sendAtText('哼~你还想帮别人改命？', {
-            btns: (fbg) => fbg.addRow().addButton('逆天改命', '逆天改命'),
+            buttons: [[['逆天改命', '逆天改命', 'input']]],
           });
           return;
         }
@@ -125,7 +150,7 @@ export default async () => {
           await sendAtText(
             '不用改命啦，至尊无敌运气王，发起【祝福@群友】或【诅咒@群友】展示您的运势权能吧！\n',
             {
-              btns: (fbg) => fbg.addRow().addButton('祝福@', '祝福').addButton('诅咒@', '诅咒'),
+              buttons: [gifts],
             }
           );
           return;
@@ -162,13 +187,7 @@ export default async () => {
                 : '您确定要诅咒自己吗？'
               : `对方今天没测过运势，您${effect}不了捏~`;
           await sendAtText(tip, {
-            btns: (fbg) =>
-              fbg
-                .addRow()
-                .addButton('诅咒@', '诅咒')
-                .addButton('祝福@', '祝福')
-                .addRow()
-                .addButton('运势财富榜', '运势财富榜'),
+            buttons: [gifts, overview],
           });
           return;
         }
@@ -214,12 +233,15 @@ export default async () => {
         if (user.isTested) {
           if (/逆天改命/.test(event.current.MessageText)) {
             mixText = `恭喜改命成功，消耗了7个命运碎片，并获得了 ${addDebris} 个补充碎片！\n注意: 改命仅能保证比上一次的运势高，如果上一次运势为吉则改命后必成运气王！\n据说运气王拥有操纵他人运势的能力...`;
-            await sendAtImage(
-              readFileSync(
-                join(pluginInfo.PUBLIC_PATH, 'apps', 'luck', 'luckySign', luckyData.luckyCharm + '.gif')
-              )
-            );
-            await sleep(15000);
+            const animation = resolveMaterial('luck', luckyData.luckyCharm + '.gif');
+            if (animation) {
+              try {
+                await sendAtImage(readFileSync(animation));
+                await sleep(15000);
+              } catch {
+                logger.warn('[cheese] 运势动画不可用，继续发送结果');
+              }
+            }
           } else {
             mixText = `你已经获得了命运碎片~集满7个就可以逆天改命啦！`;
           }
@@ -241,31 +263,28 @@ export default async () => {
         tip: `${mixText}当前剩余：${user.debris} 个命运碎片`,
       };
 
-      const img = await Pictures('todayLuck', { data });
-      if (typeof img != 'boolean') {
-        await sendAtImage(img, {
-          md: (fmd) => fmd.addText(data.tip),
-          btns: (fbg) =>
-            fbg
-              .addRow()
-              .addButton('诅咒@', '诅咒')
-              .addButton('祝福@', '祝福')
-              .addRow()
-              .addButton('历史运势', '历史运势')
-              .addButton('运势财富榜', '运势财富榜')
-              .addRow()
-              .addButton('逆天改命', '逆天改命')
-              .addButton('今日运势', '今日运势'),
-        });
-      } else {
-        await sendAtText('图片加载失败');
-      }
+      await sendCard({
+        image: Pictures('todayLuck', { data }),
+        caption: data.tip,
+        fallback: [fortuneSummary, fortuneData.luckyStar, signText, unSignText, data.tip].join('\n'),
+        buttons: [
+          [
+            ['历史运势', '历史运势'],
+            ['财富榜', '运势财富榜'],
+          ],
+          gifts,
+          [
+            ['逆天改命', '逆天改命', 'input'],
+            ['今日运势', '今日运势'],
+          ],
+        ],
+      });
     }
 
     // ============ 历史运势 ============
     if (/历史运势/.test(event.current.MessageText)) {
       if (!user.list.length) {
-        await sendAtText('你还没有运势记录哦~发送【今日运势】试试吧！');
+        await sendAtText('你还没有运势记录哦~发送【今日运势】试试吧！', { buttons: [overview] });
         return;
       }
 
@@ -283,11 +302,14 @@ export default async () => {
         bgUrl,
       };
 
-      const img = await Pictures('luckHistory', {
-        data: { ...fortuneData, playerData: user.list, fortuneList },
+      await sendCard({
+        image: Pictures('luckHistory', { data: { ...fortuneData, playerData: user.list, fortuneList } }),
+        fallback: [
+          fortuneSummary,
+          ...user.list.map((r) => luckHandler.luckyStar(fortuneList[r.id]?.stars ?? 0)),
+        ].join('\n'),
+        buttons: [overview],
       });
-      if (typeof img != 'boolean') await sendAtImage(img);
-      else await sendAtText('图片加载失败');
       return;
     }
   });

@@ -1,1 +1,1 @@
-export { useEventStore } from 'alemonjs-shared-store';
+export { getGlobalEventStore, useEventStore } from 'alemonjs-shared-store';

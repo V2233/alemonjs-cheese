@@ -1,5 +1,5 @@
 import { useErrorContext } from '@src/infrastructure/platform/error';
-import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { sendCard } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
 import { pluginInfo } from '@src/package';
 import Cfg from '@src/app/config';
@@ -18,52 +18,40 @@ export default async () => {
   }
 
   await useErrorContext(async () => {
-    if (/^(\/|#)?md(.*)$/.test(event.current.MessageText)) {
-      let mdText = event.current.MessageText.replace(/md/, '');
-      if (!mdText) mdText = readFileSync(join(pluginInfo.PUBLIC_PATH, 'apps', 'md', 'test.md'), 'utf-8');
-
-      const img = await Pictures('markdown', {
-        data: {
-          html: await toMarkdown(mdText),
-          avatar: event.current.UserAvatar || '',
-        },
-      });
-      // send
-      if (typeof img != 'boolean') {
-        await sendAtImage(img);
-      } else {
-        await sendAtText('图片加载失败');
-      }
-    }
-
-    if (/^(\/|#)?mm(.*)$/.test(event.current.MessageText)) {
-      let mdText = event.current.MessageText.replace(/mm/, '');
-      mdText = mdText
-        ? mdText
-        : `graph\n   accTitle: My title here\n   accDescr: My description here\n   A-->B`;
-
-      const cfg = Cfg.getConfig('mermaid');
-      if (cfg.use_theme) {
-        const img = await Pictures('htmlTemplate', {
+    const match = event.current.MessageText.match(/^(?:\/|#)?(md|mm)([\s\S]*)$/);
+    if (!match) return next();
+    const markdown = match[1] === 'md';
+    const content = match[2];
+    await sendCard({
+      image: async () => {
+        const avatar = event.current.UserAvatar || '';
+        if (markdown) {
+          const text =
+            content || readFileSync(join(pluginInfo.PUBLIC_PATH, 'apps', 'md', 'test.md'), 'utf-8');
+          return Pictures('markdown', { data: { html: await toMarkdown(text), avatar } });
+        }
+        const text =
+          content || 'graph\n   accTitle: My title here\n   accDescr: My description here\n   A-->B';
+        if (!Cfg.getConfig('mermaid').use_theme) return toMermaid(text, 'png');
+        return Pictures('htmlTemplate', {
           data: {
             title: '流程图',
-            html: await toMermaid(mdText, 'svg'),
-            // html: mermaidScript(mdText),
-            avatar: event.current.UserAvatar || '',
+            html: await toMermaid(text, 'svg'),
+            avatar,
             style: { display: 'flex', justifyContent: 'center' },
           },
         });
-        // send
-        if (typeof img != 'boolean') {
-          await sendAtImage(img);
-        } else {
-          await sendAtText('图片加载失败');
-        }
-      } else {
-        await sendAtImage(await toMermaid(mdText, 'png'));
-      }
-    }
-
-    next();
+      },
+      fallback: markdown
+        ? '排版失败，请检查 Markdown 内容后重试。'
+        : '流程图生成失败，请检查 Mermaid 语法后重试。',
+      buttons: [
+        [
+          ['排版示例', 'md'],
+          ['图表示例', 'mm'],
+          ['帮助', '奶酪帮助 工具'],
+        ],
+      ],
+    });
   });
 };

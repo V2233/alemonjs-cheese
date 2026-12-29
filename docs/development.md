@@ -57,6 +57,26 @@ flowchart LR
 4. **修改存储**时，保留现有路径和用户标识，验证旧库可以打开并继续写入。数据库重新打开后要重新准备 SQL 语句，避免引用已关闭连接。
 5. **修改帮助或配置**时，同步 `config/default_config/`、管理页描述和玩家指南。不要把本机的用户配置复制进模板。
 
+## 新增图片和按钮
+
+在 `src/features/<功能>/cards` 编写 React 组件，复用 `src/shared/components/common.tsx` 的页面和主题。排行榜使用 `RankHeader` 显示页码。组件注册在 `src/infrastructure/render/index.tsx`。响应层调用 `sendCard`，将渲染任务和操作一起交给发送层。
+
+```ts
+await sendCard({
+  image: Pictures('luckRank', { data }),
+  fallback: summary,
+  buttons: [
+    pageButtons('运势财富榜', data.currentPage, Math.ceil(data.playerSum / data.sliceNum)),
+    [['今日运势', '今日运势'], ['祝福@', '祝福', 'input']],
+  ],
+});
+```
+
+- `image` 接受 Buffer、渲染 Promise 或异步函数。传入任务可让发送层处理渲染失败。`caption` 是图片成功时的说明，`fallback` 应保留关键信息。`plainHint` 可以为纯文本平台提供简短指令。
+- 按钮由显示名、完整指令和可选的 `input` 组成。需补参数、消耗资源或确认的操作使用 `input`。所有指令仍通过路由和原权限校验。按钮按指令去重，最多五行、每行五个，超过 25 个由业务分页。
+- 会过期的操作要在按钮中携带轮次或搜索标识，并在处理指令时校验。传入 `current` 可在渲染和上传后拦截过时回复。轮次只放在内存里，不写入旧数据库。
+- QQ 先投递图片，再发送 Markdown 与键盘。只有明确未投递时才降级重试，超时不重复发图。
+
 ## 构建和验证命令
 
 | 命令 | 检查内容或产物 |
@@ -65,7 +85,7 @@ flowchart LR
 | `yarn lint`、`yarn check-format` | ESLint 与 Prettier 只读检查 |
 | `yarn lint:fix`、`yarn format` | 自动修复和格式化，会修改文件 |
 | `yarn test` | 类型检查、ESLint、构建插件，随后用 Node 测试运行器执行 `test/*.test.mjs` |
-| `yarn test:render` | 追加 JSXP 帮助卡片和聊天运势渲染，需要 Chrome 或 Chromium |
+| `yarn test:render` | 追加 JSXP 帮助、设置、运势、排行、识梗、转图和模拟图库交互，需要 Chrome 或 Chromium |
 | `yarn view` | 启动 JSXP 预览服务 |
 | `yarn build` | 使用 LVY 构建插件至 `lib/` |
 | `yarn build-fe` | 检查前端类型并使用 Vite 构建至根目录 `dist/` |
@@ -82,3 +102,26 @@ flowchart LR
 - 玩法检查覆盖重复抽签、历史裁剪、祝福扣次、配对、离婚确认、抢答和中途修改难度。
 - 权限和配置检查覆盖拒绝未授权调用、按配置组修改同名项、密钥不回显、管理接口读写。
 - 发布前另行检查真实 QQ 平台的提及、图片发送和成员列表，AgentLink 实际调用，桌面宿主侧栏，以及外部图库可用性。离线测试不涵盖这些外部环境。
+
+## 发布独立素材
+
+`master` 保留完整题目元数据、24 张原题图和静态签名。文件名沿用历史索引，题库顺序与玩家数据库中的题号对应。不要重排题库或把题号改成数组抽样后的下标。原始题图使用 .png 文件名，内容为 JPEG。发布工具直接读取二进制，不转换格式。
+
+| 分支 | 源目录 | v1 内容 |
+| --- | --- | --- |
+| `materials-meme` | `public/apps/geng/question` | 0.png 到 509.png |
+| `materials-luck` | `public/apps/luck/luckySign` | 与 luckySignName 文件名对应的 17 个 GIF |
+
+每个分支只有 `materials.json` 和 `files/`。清单记录版本、文件名、字节数和 SHA-256。基础版清单随插件保存在 `public/materials.json`。清单以固定题号和签名为准，增加或移除题号时需要同步更新插件和测试。相同版本不能替换内容。更换图片无需发布业务代码，使用更高版本并保留文件名。
+
+首次维护已存在的分支，先获取对应远端分支并建立同名本地跟踪分支。准备好完整原图目录后运行以下命令。示例假设本地和远端均为 v1，源目录直接包含图片。
+
+```sh
+git fetch origin materials-meme
+git branch --track materials-meme origin/materials-meme
+node scripts/material-pack.mjs meme 2 /path/to/originals
+git diff --stat origin/materials-meme materials-meme
+git push origin materials-meme
+```
+
+已有本地分支时跳过创建步骤，发布前核对本地和远端分支头一致。脚本只更新本地素材分支引用，不切换工作树。运势包将示例中的 meme 替换为 luck。勿在精简检出上省略完整原图目录。构建插件后用 `npm pack --dry-run --ignore-scripts` 确认只打入 24 张题图、零张签动画。若生成 release，按包文件清单导出，避免复制整个旧 public 目录。源仓库保留历史提交，需要减少首次传输时请单分支浅克隆。

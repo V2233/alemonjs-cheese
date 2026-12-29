@@ -66,10 +66,6 @@ export default function App({ data, theme }: Props) {
             <Item classname="itemOne" style={{ width: 'calc(100% - 10px)' }}>
               <div className="markdown-body w-full" data-theme={themeCfg.model}>
                 <div dangerouslySetInnerHTML={{ __html: data.html }} />
-                <script type="module">
-                  ` import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
-                  mermaid.initialize({}); `
-                </script>
               </div>
             </Item>
           </div>

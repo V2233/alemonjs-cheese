@@ -1,9 +1,10 @@
+import { RankHeader } from '@src/shared/components/RankHeader';
 import css_output from '@src/shared/styles/main.css';
 import css_meme from '@src/shared/styles/meme/meme.css';
 import { pluginInfo } from '@src/package';
 import React from 'react';
 
-import { Container, HeaderBox, Template, DataBox } from '@src/shared/components/common';
+import { Container, Template, DataBox } from '@src/shared/components/common';
 
 interface IPlayerData {
   avatar: string;
@@ -29,19 +30,17 @@ export default function App({ data, theme }: Props) {
   return (
     <Template styleSheet={[css_output, css_meme]} theme={theme}>
       <Container style={{ color: 'white', boxShadow: '0 5px 10px 0 rgb(255 255 255 / 20%)' }}>
-        <HeaderBox
+        <RankHeader
           title="懂王排行"
-          description={`Nobody knows more than me！（仅统计本群内排行）`}
-          style={{
-            background: 'rgba(0, 0, 0, 0)',
-            boxShadow: '0 5px 10px 0 rgb(255 255 255 / 20%)',
-          }}
-          titleStyle={{ fontFamily: 'NZBZ', fontSize: '40px', fontWeight: 500 }}
+          page={data.currentPage}
+          pages={Math.ceil(data.playerSum / data.sliceNum)}
+          summary={`本群共 ${data.playerSum} 人`}
         />
 
         <DataBox style={{ paddingTop: '5px', boxShadow: '1px 1px 3px 1px rgb(245 246 251 / 80%)' }}>
           <div className="list flex-col pl-2.5">
-            <Medal list={data.list} />
+            {data.currentPage === 1 && data.list.length > 0 && <Medal list={data.list} />}
+            {!data.list.length && <div className="lb">暂无排名</div>}
             {data.list.map((l, i: number) => {
               const curUserId = (data.currentPage - 1) * data.sliceNum + i + 1;
               return (
@@ -77,32 +76,28 @@ export default function App({ data, theme }: Props) {
 }
 
 function Medal({ list }: { list: IPlayerData[] }) {
+  const awards = [
+    { index: 1, badge: '表情帝', style: 'bqd', title: '先知', size: 40 },
+    { index: 0, badge: '大水王', style: 'dsw', title: '懂王', size: 50 },
+    { index: 2, badge: '深海乌贼', style: 'shwz', title: '大智若愚', size: 23 },
+  ];
   return (
-    <div className="topdiv">
-      <div>
-        <img
-          style={{ width: '40px', height: '40px' }}
-          src={list.length >= 2 ? list[1].avatar : `https://q1.qlogo.cn/g?b=qq&s=0&nk=11451451451884}`}
-        />
-        <img src={`${pluginInfo.PUBLIC_PATH}/apps/geng/表情帝.png`} className="wl bqd" />
-        <span style={{ zIndex: 10 }}>先知</span>
-        <span style={{ zIndex: 10 }}>{list.length >= 2 ? list[1].nick : '?'}</span>
-      </div>
-      <div>
-        <img src={list.length >= 1 ? list[0].avatar : `https://q1.qlogo.cn/g?b=qq&s=0&nk=11451451451884}`} />
-        <img src={`${pluginInfo.PUBLIC_PATH}/apps/geng/大水王.png`} className="wl dsw" />
-        <span style={{ zIndex: 10 }}>懂王</span>
-        <span style={{ zIndex: 10 }}>{list.length >= 1 ? list[0].nick : '?'}</span>
-      </div>
-      <div>
-        <img
-          style={{ width: '23px', height: '23px' }}
-          src={list.length >= 3 ? list[2].avatar : `https://q1.qlogo.cn/g?b=qq&s=0&nk=11451451451884}`}
-        />
-        <img src={`${pluginInfo.PUBLIC_PATH}/apps/geng/深海乌贼.png`} className="wl shwz" />
-        <span style={{ zIndex: 10 }}>大智若愚</span>
-        <span style={{ zIndex: 10 }}>{list.length >= 3 ? list[2].nick : '?'}</span>
-      </div>
+    <div className="topdiv" style={{ justifyContent: 'center' }}>
+      {awards.map(({ index, badge, style, title, size }) => {
+        const player = list[index];
+        if (!player) return null;
+        return (
+          <div key={index}>
+            <img
+              style={{ width: size, height: size }}
+              src={player.avatar || pluginInfo.PUBLIC_PATH + '/cheese.png'}
+            />
+            <img src={`${pluginInfo.PUBLIC_PATH}/apps/geng/${badge}.png`} className={'wl ' + style} />
+            <span>{title}</span>
+            <span>{player.nick || player.playerId}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

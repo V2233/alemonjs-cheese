@@ -1,20 +1,23 @@
-import { rankPage } from '@src/shared/ranking';
+import { answerImage } from '@src/infrastructure/materials/cache';
+import { rankPage, rankText } from '@src/shared/ranking';
 import { useErrorContext, useErrorHandler } from '@src/infrastructure/platform/error';
 /**
  * 看图识梗（SQLite 版）
  */
-import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
-import { useEventStore } from '@src/infrastructure/state/index';
+import { getGlobalEventStore, useEventStore } from '@src/infrastructure/state/index';
 import type { IGroup } from '@src/features/meme/types';
 import Cfg from '@src/app/config';
 import { useEvent } from 'alemonjs';
-import { readFileSync } from 'fs';
+import { readFile } from 'node:fs/promises';
+import { numberButtons, pageButtons, type Buttons } from '@src/infrastructure/platform/buttonLayout';
 
 import { ensureGroup, getGroup, getGroupScoreRank, updateGroupField } from '@src/features/meme/store';
 
 import {
   clearTimers as stopTimers,
+  currentRound,
   startQuestion,
   setDifficulty,
   submitAnswer,
@@ -46,6 +49,19 @@ export default async () => {
       return;
     }
 
+    const guild = event.current.GuildId;
+    const action = event.current.MessageText.match(/^(?:\/|#)?奶酪(?:答题 (\d+)|结束) @([a-f0-9-]+)$/);
+    if (action && currentRound(guild) !== action[2]) {
+      await sendAtText('该题已结束或已更换，请查看最新题目。');
+      return;
+    }
+    const menu: Buttons = [
+      [
+        ['再来一题', '看图识梗'],
+        ['懂王排行', '懂王排行'],
+      ],
+      ['简单', '一般', '困难', '地狱'].map((level) => [level, '识梗难度设置' + level, 'input'] as const),
+    ];
     const inGame = isInGame(event.current.GuildId);
     const cfg = Cfg.getConfig('meme');
 
@@ -60,50 +76,35 @@ export default async () => {
     // 发起看图识梗
     const sendQs = async () => {
       const question = startQuestion(event.current.GuildId, () => {
-        sendAtText(`已超时结束，请重新发起【看图识梗】！\n`, {
-          md: (fmd) =>
-            fmd
-              .addText(`当前难度等级${qsDegree(groupData().degree)}\n`)
-              .addButton('简单', { data: '识梗难度设置简单' })
-              .addText(' | ')
-              .addButton('一般', { data: '识梗难度设置一般' })
-              .addText(' | ')
-              .addButton('困难', { data: '识梗难度设置困难' })
-              .addText(' | ')
-              .addButton('地狱', { data: '识梗难度设置地狱' })
-              .addNewline()
-              .addText(`(答对分别加 1 | 2 | 3 | 4 分)`),
-          btns: (fbg) => fbg.addRow().addButton('看图识梗', '看图识梗').addButton('懂王排行', '懂王排行'),
-        }).catch?.(useErrorHandler);
+        void sendAtText(
+          `已超时结束，请重新发起【看图识梗】！\n当前难度等级${qsDegree(groupData().degree)}，答对分别加 1 | 2 | 3 | 4 分`,
+          { buttons: menu }
+        ).catch(useErrorHandler);
       });
-      const data = {
-        url: question.QsPic,
-        choices: question.mixedAns,
-        tip: `你认为这个梗是（回答序号）`,
-      };
-
-      if (!Cfg.getConfig('meme')?.merge_img) {
-        await sendAtImage(readFileSync(data.url), {
-          md: (fmd) => {
-            fmd.addBold(data.tip).addNewline();
-            data.choices.forEach((item, index) => {
-              fmd
-                .addBold(`【${index}】`)
-                .addButton(item.title, { data: `${index}` })
-                .addNewline();
-            });
-            fmd.addDivider().addText(`${groupData().cd} 秒后自动超时结束...`);
-            return fmd;
-          },
-        });
-      } else {
-        const img = await Pictures('memeQs', { data });
-        if (typeof img != 'boolean') {
-          await sendAtImage(img);
-        } else {
-          await sendAtText('图片加载失败');
-        }
-      }
+      const { round, mixedAns, QsPic, group } = question;
+      const tip = `${qsDegree(group.degree)} · 限时 ${group.cd} 秒 · ${event.current.Platform === 'qq-bot' ? '点击按钮或' : ''}回复序号`;
+      const options = mixedAns.map((item, i) => `【${i}】${item.title}`).join('\n');
+      const merged = cfg.merge_img;
+      const current = () => currentRound(guild) === round && groupData().status === 'questioning';
+      // 合并图失败时仍可用原题图和文字选项继续作答。
+      const image = merged
+        ? await Pictures('memeQs', { data: { url: QsPic, choices: mixedAns, tip } }).catch(() => null)
+        : null;
+      if (!current()) return;
+      await sendCard({
+        image: image || readFile(QsPic),
+        caption: image ? tip : tip + '\n' + options,
+        plainHint: '结束 | 懂王排行',
+        fallback: '题图加载失败，发送【看图识梗】可重新出题。\n' + options,
+        buttons: [
+          ...numberButtons(mixedAns.length, (i) => `/奶酪答题 ${i} @${round}`),
+          [
+            ['结束', '/奶酪结束 @' + round],
+            ['懂王排行', '懂王排行'],
+          ],
+        ],
+        current,
+      });
     };
 
     if (/看图识梗/.test(event.current.MessageText)) {
@@ -113,8 +114,7 @@ export default async () => {
 
     // ============ 懂王排行 ============
     if (/懂王排行/.test(event.current.MessageText)) {
-      const store = useEventStore();
-      const group = await store.getGroup();
+      const group = getGlobalEventStore() ? await useEventStore().getGroup() : undefined;
       const members = group?.members || {};
 
       const rankRows = getGroupScoreRank(event.current.GuildId);
@@ -123,7 +123,7 @@ export default async () => {
         avatar: members[row.userId]?.avatar,
         playerId: row.userId,
         score: row.score,
-        nick: members[row.userId]?.username,
+        nick: members[row.userId]?.username || row.userId,
       }));
 
       const requested = Number(event.current.MessageText.match(/懂王排行\s*(\d+)/)?.[1] ?? 0);
@@ -133,9 +133,23 @@ export default async () => {
         return;
       }
       const data1 = result.data;
-      const img = await Pictures('memeRank', { data: data1 });
-      if (typeof img != 'boolean') await sendAtImage(img);
-      else await sendAtText('图片加载失败');
+      const { currentPage, sliceNum, playerSum, list } = data1;
+      await sendCard({
+        image: Pictures('memeRank', { data: data1 }),
+        fallback: rankText(
+          '懂王排行',
+          currentPage,
+          sliceNum,
+          list.map((r) => (r.nick || r.playerId) + ' · ' + r.score + ' 分')
+        ),
+        buttons: [
+          pageButtons('懂王排行', currentPage, Math.ceil(playerSum / sliceNum)),
+          [
+            ['看图识梗', '看图识梗'],
+            ['帮助', '奶酪帮助'],
+          ],
+        ],
+      });
       return;
     }
 
@@ -143,7 +157,9 @@ export default async () => {
     if (/识梗难度设置(简单|一般|困难|地狱)/.test(event.current.MessageText)) {
       const level = event.current.MessageText.match(/识梗难度设置(简单|一般|困难|地狱)/)![1];
       setDifficulty(event.current.GuildId, level);
-      await sendAtText('已将识梗难度设置为 ' + level);
+      await sendAtText('已将识梗难度设置为 ' + level, {
+        buttons: inGame ? [[['懂王排行', '懂王排行']]] : menu,
+      });
       return;
     }
 
@@ -153,11 +169,11 @@ export default async () => {
       if (/结束/.test(event.current.MessageText)) {
         clearTimers();
         updateGroupField(event.current.GuildId, 'status', 'idle');
-        await sendAtText('已结束本次竞答！');
+        await sendAtText('已结束本次竞答！', { buttons: menu });
         return;
       }
 
-      const playerAns = event.current.MessageText;
+      const playerAns = action?.[1] ?? event.current.MessageText;
       const ansCount = questionDegree(event.current.GuildId);
 
       // 检测回答是否有效
@@ -187,52 +203,47 @@ export default async () => {
         await sendAtText('已经被抢答了哦，请等待下一题生成~');
         return;
       }
-      if (result.correct) {
-        const rightTip = `恭喜答对！获得【${result.points}】分奖励！\n您当前分数为：${result.score} !\n`;
-
-        if (!Cfg.getConfig('meme')?.merge_img) {
-          await sendAtText(rightTip, {
-            md: (fmd) => fmd.addText(cfg.interval + ' 秒后将自动发送下一题...'),
-          });
-        } else {
-          const img = await Pictures('memeQs', {
-            data: {
-              avatar: event.current.UserAvatar || '',
-              url: result.item.pic,
-              tip: rightTip,
-            },
-          });
-          if (typeof img != 'boolean') await sendAtImage(img);
-          else await sendAtText('图片加载失败');
-        }
-      } else {
-        const errorTip = `不对呢~正确答案是\n【${result.answer}】(${result.item?.title})!\n恭喜错失 ${result.points} 分奖励！\n嘤嘤嘤~您当前分数为：${result.score} \n`;
-        if (!Cfg.getConfig('meme')?.merge_img) {
-          await sendAtText(errorTip, {
-            md: (fmd) => fmd.addText(cfg.interval + ' 秒后将自动发送下一题...'),
-          });
-        } else {
-          const img = await Pictures('memeQs', {
-            data: {
-              avatar: event.current.UserAvatar || '',
-              url: result.item.pic,
-              tip: errorTip,
-            },
-          });
-          if (typeof img != 'boolean') await sendAtImage(img);
-          else await sendAtText('图片加载失败');
+      const round = currentRound(guild)!;
+      const tip =
+        (result.correct
+          ? `恭喜答对！获得【${result.points}】分奖励！`
+          : `不对呢~正确答案是【${result.answer}】${result.item.title}，错失 ${result.points} 分奖励！`) +
+        `\n当前分数为 ${result.score}，${cfg.interval} 秒后自动发送下一题。`;
+      const current = () => currentRound(guild) === round;
+      try {
+        await sendCard({
+          image: cfg.merge_img
+            ? Pictures('memeQs', {
+                data: {
+                  avatar: event.current.UserAvatar || '',
+                  url: await answerImage(result.item.pic, result.item.id),
+                  tip,
+                },
+              })
+            : undefined,
+          plainHint: '结束 | 懂王排行',
+          fallback: tip,
+          buttons: [
+            [
+              ['结束', '/奶酪结束 @' + round],
+              ['懂王排行', '懂王排行'],
+            ],
+          ],
+          current,
+        });
+      } finally {
+        if (current()) {
+          // 启动冷却计时器
+          if (intervalCache[event.current.GuildId]) {
+            clearTimeout(intervalCache[event.current.GuildId]);
+          }
+          intervalCache[event.current.GuildId] = setTimeout(() => {
+            delete intervalCache[event.current.GuildId];
+            if (getGroup(event.current.GuildId)?.status !== 'answered') return;
+            void sendQs().catch(useErrorHandler);
+          }, cfg.interval * 1000);
         }
       }
-
-      // 启动冷却计时器
-      if (intervalCache[event.current.GuildId]) {
-        clearTimeout(intervalCache[event.current.GuildId]);
-      }
-      intervalCache[event.current.GuildId] = setTimeout(() => {
-        delete intervalCache[event.current.GuildId];
-        if (getGroup(event.current.GuildId)?.status !== 'answered') return;
-        void sendQs().catch(useErrorHandler);
-      }, cfg.interval * 1000);
 
       return;
     } else {

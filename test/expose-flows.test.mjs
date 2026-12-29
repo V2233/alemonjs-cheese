@@ -147,7 +147,7 @@ test('奶酪插件隔离回归', async (t) => {
       await app.dispatch(event('结束'));
     });
     await t.test('普通消息和无关数字不产生回复', async () => {
-      for (const text of ['123', '别的插件 123', '普通消息']) {
+      for (const text of ['123', '别的插件 123', '普通消息', '第2页']) {
         const r = await app.dispatch(event(text));
         assert.ok(!r.reasons.includes('filtered'));
         assert.deepEqual(r.errors, []);
@@ -205,8 +205,196 @@ test('奶酪插件隔离回归', async (t) => {
       }
       assert.equal(luck.getUser('bob').list.length, 7);
     });
+    await t.test('卡片投递按平台降级，拒收回退、未知回执不重发、过期取消', async () => {
+      const { deliverCard } = await import('../lib/infrastructure/platform/cardReply.js');
+      const { inspectMessage } = await import('alemonjs/testing');
+      const sent = [];
+      const buttons = [
+        [
+          ['历史运势', '历史运势'],
+          ['逆天改命', '逆天改命', 'input'],
+        ],
+      ];
+      const card = { image: Buffer.from('image'), fallback: '运势文本', buttons };
+      const ok = { code: ResultCode.Ok };
+      const rejected = { code: -1, media: { stage: 'prepare' } };
+      async function run(qq, overrides, ...receipts) {
+        sent.length = 0;
+        await deliverCard({ ...card, ...overrides }, 'alice', qq, async (format) => {
+          sent.push(format.value);
+          return [receipts.shift() ?? ok];
+        });
+      }
+      await run(true, {}, rejected);
+      assert.equal(sent.length, 2);
+      const group = sent[1].find((n) => n.type === 'BT.group');
+      assert.deepEqual(
+        group.value[0].value.map((b) => b.options.autoEnter),
+        [true, false]
+      );
+      assert.match(inspectMessage(sent[1]).text, /运势文本/);
+      await run(true, {}, ok, rejected);
+      assert.equal(sent.length, 3);
+      assert.match(inspectMessage(sent[2]).text, /历史运势/);
+      await run(true, {}, { code: -1, message: 'timeout' });
+      assert.equal(sent.length, 1);
+      await run(true, { current: () => false });
+      assert.equal(sent.length, 0);
+      await run(true, { current: () => sent.length === 0 });
+      assert.equal(sent.length, 1);
+      await run(false, {
+        image: async () => {
+          throw new Error('模拟渲染失败');
+        },
+      });
+      assert.equal(sent.length, 1);
+      assert.match(inspectMessage(sent[0]).text, /运势文本[\s\S]*历史运势/);
+    });
+    async function reply(text) {
+      const result = await app.dispatch(event(text));
+      assert.deepEqual(result.errors, []);
+      const commands = result.messages.flatMap((m) => m.commands);
+      const types = result.messages.flatMap((m) => m.nodes.map((n) => n.type));
+      return { commands, types, text: result.messages.map((m) => m.text).join('') };
+    }
+    await t.test('素材管理校验主人，清理和卸载使用一次性确认，取消不生效', async () => {
+      const guest = event('/奶酪安装素材 全部');
+      guest.IsMaster = false;
+      guest.UserId = 'guest';
+      const denied = await app.dispatch(guest);
+      assert.match(denied.messages.map((m) => m.text).join(''), /仅机器人主人/);
+      const ask = await reply('奶酪卸载素材 识梗');
+      assert.match(ask.commands[0], /^\/奶酪确认素材操作 /);
+      await reply(ask.commands[1]);
+      assert.match((await reply(ask.commands[0])).text, /失效/);
+      const clean = await reply('/奶酪清理缓存');
+      assert.match((await reply(clean.commands[0])).text, /已清理/);
+      assert.match((await reply(clean.commands[0])).text, /失效/);
+    });
+    await t.test('素材包保留旧版路径、拒绝错包和篡改，缺图不创建新轮次', async () => {
+      const { base, resolveMaterial, parseManifest, verifyBytes, status } =
+        await import('../lib/infrastructure/materials/index.js');
+      const { pluginInfo } = await import('../lib/package.js');
+      const { startQuestion, currentRound } = await import('../lib/features/meme/service.js');
+      assert.ok(status('meme').count >= 24);
+      assert.ok(resolveMaterial('meme', '0.png').endsWith('0.png'));
+      assert.equal(resolveMaterial('meme', '../foo'), undefined);
+      assert.throws(() => parseManifest('luck', JSON.stringify(base.meme)));
+      assert.throws(() => verifyBytes('meme', '0.png', Buffer.from('bad'), base.meme));
+      const path = pluginInfo.PUBLIC_PATH;
+      try {
+        pluginInfo.PUBLIC_PATH = dir;
+        assert.throws(() => startQuestion('empty'), /暂无可用题图/);
+        assert.equal(currentRound('empty'), undefined);
+        assert.equal(resolveMaterial('luck', '冰雾花.gif'), undefined);
+      } finally {
+        pluginInfo.PUBLIC_PATH = path;
+      }
+    });
+    await t.test('离线安装、同包互斥、损坏修复、保护额外文件及卸载回退', async () => {
+      const { base, resolveMaterial, legacy, installed, root, invalidate } =
+        await import('../lib/infrastructure/materials/index.js');
+      const { manage } = await import('../lib/infrastructure/materials/installer.js');
+      const { copyFile, unlink } = await import('node:fs/promises');
+      const { constants } = await import('node:fs');
+      const original = base.meme;
+      const name = '0.png';
+      const source = join(legacy('meme'), name);
+      const bundle = join(root, 'bundles', 'meme');
+      const dest = installed('meme');
+      const file = join(dest, 'files', name);
+      // 只用一张真实原图，整个测试目录与宿主隔离。
+      try {
+        base.meme = { ...original, files: { [name]: original.files[name] } };
+        await mkdir(join(bundle, 'files'), { recursive: true });
+        await copyFile(
+          source,
+          join(bundle, 'files', name),
+          constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL
+        );
+        await writeFile(join(bundle, 'materials.json'), JSON.stringify(base.meme));
+        const installing = manage('meme', '安装');
+        assert.match(await manage('meme', '卸载'), /正在处理/);
+        assert.match(await installing, /成功/);
+        assert.equal(resolveMaterial('meme', name), file);
+        await writeFile(file, 'damaged');
+        assert.equal(resolveMaterial('meme', name), source);
+        await assert.rejects(manage('meme', '检查'), /损坏/);
+        assert.match(await manage('meme', '修复'), /成功/);
+        assert.equal((await readFile(source)).equals(await readFile(file)), true);
+        const extra = join(dest, 'other.txt');
+        await writeFile(extra, 'keep');
+        await assert.rejects(manage('meme', '卸载'), /额外/);
+        assert.equal(await readFile(extra, 'utf8'), 'keep');
+        await unlink(extra);
+        await manage('meme', '卸载');
+        assert.equal(resolveMaterial('meme', name), source);
+      } finally {
+        base.meme = original;
+        invalidate('meme');
+        await rm(bundle, { recursive: true, force: true });
+      }
+    });
+    await t.test('成员服务未就绪时保留可用入口，不向聊天输出内部异常', async () => {
+      for (const cmd of ['运势财富榜', '亲密排行']) {
+        const r = await reply(cmd);
+        assert.match(r.text, /群成员服务暂不可用/);
+        assert.ok(r.commands.includes('奶酪帮助'));
+      }
+    });
+    await t.test('强娶、强嫁及抢群友必须等待成员查询，旧别名和确认按钮可用', async () => {
+      const { getGlobalNs } = await import('alemonjs-shared-store');
+      const ns = getGlobalNs();
+      const original = ns.getGlobalEventStore;
+      ns.getGlobalEventStore = () => ({
+        getGroup: async () => ({ members: {} }),
+        findMember: async () => null,
+      });
+      try {
+        for (const text of ['强娶', '/强嫁', '#抢群友']) {
+          const ev = event(text);
+          ev.MessageMentions = [{ IsBot: false, UserId: 'missing-person' }];
+          const r = await app.dispatch(ev);
+          assert.deepEqual(r.errors, []);
+          assert.match(r.messages.map((m) => m.text).join(''), /对方未使用本机器人/);
+          assert.equal(marriage.findMarriageByUser('missing-person') == null, true);
+        }
+        const agreement = await reply('闹离婚');
+        assert.ok(agreement.commands.includes('确认离婚'));
+        assert.ok((await reply('老公亲亲')).text.length);
+      } finally {
+        ns.getGlobalEventStore = original;
+      }
+    });
+    await t.test('原图模式按钮绑定轮次，过期答题和结束不影响当前题，兼容数字抢答', async () => {
+      await call('set_meme_degree', { degree: '地狱' });
+      const first = await reply('看图识梗');
+      assert.ok(first.types.includes('Image'), first.types.join(','));
+      const answers = first.commands.filter((c) => c.startsWith('/奶酪答题'));
+      assert.equal(answers.length, 12);
+      const stop = first.commands.find((c) => c.startsWith('/奶酪结束'));
+      assert.ok(stop);
+      const second = await reply('看图识梗');
+      for (const old of [answers[0], stop]) {
+        assert.match((await reply(old)).text, /已更换/);
+        assert.equal(meme.getGroup('group-1').status, 'questioning');
+      }
+      const chosen = second.commands[meme.getGroup('group-1').ans];
+      assert.match((await reply(chosen)).text, /答对/);
+      assert.equal(meme.getGroup('group-1').status, 'answered');
+      assert.match((await reply(chosen)).text, /抢答/);
+      await reply(second.commands.find((c) => c.startsWith('/奶酪结束')));
+      assert.equal(meme.getGroup('group-1').status, 'idle');
+      await reply('看图识梗');
+      assert.match((await reply(String(meme.getGroup('group-1').ans))).text, /答对/);
+      await reply('结束');
+      await call('set_meme_degree', { degree: '简单' });
+    });
     if (process.env.CHEESE_RENDER_TEST === '1')
-      await t.test('JSXP 真实渲染帮助卡片和聊天运势', async () => {
+      await t.test('JSXP 真实出图、分类和排行导航、头像素材翻页及合并题卡', async () => {
+        const { toMarkdown } = await import('../lib/features/markdown/service.js');
+        const html = await toMarkdown('图例\n```mermaid\ngraph TD; A-->B;\n```');
+        assert.ok(html.includes('data:image/svg+xml;base64,'));
         const { Pictures } = await import('../lib/infrastructure/render/index.js');
         const { default: sharp } = await import('sharp');
         const image = await Pictures('help', {
@@ -219,6 +407,107 @@ test('奶酪插件隔离回归', async (t) => {
         assert.deepEqual(result.errors, []);
         assert.ok(result.messages.length);
         assert.equal(luck.getUser('alice').isTested, true);
+        assert.ok(result.messages.some((m) => m.commands.includes('历史运势')));
+        const { getGlobalNs } = await import('alemonjs-shared-store');
+        const ns = getGlobalNs();
+        const originalStore = ns.getGlobalEventStore;
+        const avatar = new URL('../public/cheese.png', import.meta.url).pathname;
+        const members = { alice: { username: '爱丽丝', avatar }, bob: { username: '鲍勃', avatar } };
+        ns.getGlobalEventStore = () => ({ getGroup: () => ({ members }), getUsers: () => members });
+        try {
+          for (let i = 0; i < 26; i++) {
+            const id = 'rank-' + i;
+            members[id] = { username: '排名测试' + i, avatar };
+            meme.savePlayer('group-1', id, 100 + i);
+          }
+          const pageOne = await reply('懂王排行1');
+          assert.ok(pageOne.commands.includes('懂王排行2'));
+          const pageTwo = await reply(pageOne.commands.find((c) => c === '懂王排行2'));
+          assert.ok(pageTwo.commands.includes('懂王排行1') && !pageTwo.commands.includes('懂王排行3'));
+          assert.ok(pageTwo.commands.includes('懂王排行'));
+          const embedded = await reply('md 看图识梗 搜索图片 奶酪设置');
+          assert.equal(embedded.types.filter((type) => type === 'Image').length, 1);
+          assert.ok(embedded.commands.includes('mm'));
+          assert.equal(meme.getGroup('group-1').status, 'idle');
+          const dm = await app.dispatch(
+            app.events.privateMessage({
+              platform: 'qq-bot',
+              userId: 'alice',
+              botId: 'bot-a',
+              text: '奶酪帮助',
+            })
+          );
+          const actions = dm.messages.flatMap((m) => m.commands);
+          assert.ok(actions.includes('md') && !actions.includes('看图识梗'));
+          for (const [cmd, action] of [
+            ['奶酪帮助', '奶酪帮助 识梗'],
+            ['/奶酪素材', '/奶酪安装素材 全部'],
+            ['奶酪帮助 识梗', '看图识梗'],
+            ['奶酪帮助 运势', '历史运势'],
+            ['奶酪帮助 群友', '亲密排行'],
+            ['奶酪帮助 工具', '奶酪设置'],
+            ['我的帮助', '奶酪帮助'],
+            ['奶酪设置', '奶酪帮助'],
+            ['历史运势', '今日运势'],
+            ['懂王排行', '看图识梗'],
+            ['亲密排行', '我对象呢'],
+            ['运势财富榜', '历史运势'],
+            ['#md', 'mm'],
+            ['/运气', '历史运势'],
+            ['#运势财富榜1', '今日运势'],
+            ['/亲密排行1', '我对象呢'],
+            ['/mm', 'md'],
+          ]) {
+            const card = await reply(cmd);
+            assert.ok(card.types.includes('Image'), cmd + ' ' + card.types.join(','));
+            assert.ok(card.commands.includes(action), cmd);
+          }
+        } finally {
+          ns.getGlobalEventStore = originalStore;
+        }
+        const originalFetch = globalThis.fetch;
+        const logo = await readFile(new URL('../public/apps/geng/question/0.png', import.meta.url));
+        const imageUrl = 'data:image/png;base64,' + logo.toString('base64');
+        cfg.setConfig(true, ['enabled'], 'composite_img');
+        try {
+          globalThis.fetch = async (url, init) => {
+            if (String(url).startsWith('https://api.soutushenqi.com/')) {
+              const page = new URLSearchParams(init.body).get('page');
+              const data = Array.from({ length: page === '0' ? 15 : 1 }, () => ({
+                largeUrl: imageUrl,
+                tagList: '星星',
+                detailInfo: '素材',
+              }));
+              return Response.json({ code: 200, data });
+            }
+            return originalFetch(url, init);
+          };
+          const search = await reply('搜索图片星星');
+          assert.ok(search.types.includes('Image'));
+          const preview = await reply(search.commands[0]);
+          assert.ok(preview.types.includes('Image'));
+          assert.match(preview.commands[0], /^合成头像0 @/);
+          const next = await reply(search.commands.find((c) => c.startsWith('搜索图片翻页1')));
+          assert.ok(next.commands.some((c) => c.startsWith('搜索图片翻页0')));
+          assert.match((await reply(preview.commands[0])).text, /已更新/);
+          const previous = await reply('搜索图片第1页');
+          assert.ok(previous.commands.some((c) => c.startsWith('搜索图片翻页1')));
+          const shortcut = await reply('第2页');
+          assert.ok(shortcut.commands.some((c) => c.startsWith('搜索图片翻页0')));
+          const composed = await reply('合成头像0');
+          assert.ok(composed.types.includes('Image'));
+          assert.ok(composed.commands.includes('混合模式'));
+        } finally {
+          globalThis.fetch = originalFetch;
+          cfg.setConfig(false, ['enabled'], 'composite_img');
+        }
+        cfg.setConfig(true, ['merge_img'], 'meme');
+        assert.equal(cfg.getConfig('meme').merge_img, true);
+        const merged = await reply('看图识梗');
+        assert.ok(merged.types.includes('Image'));
+        assert.equal(merged.commands.filter((c) => c.startsWith('/奶酪答题')).length, 4);
+        await reply('结束');
+        cfg.setConfig(false, ['merge_img'], 'meme');
       });
     await t.test('同进程卸载后再次挂载，恢复三库与配置', async () => {
       await call('start_meme');

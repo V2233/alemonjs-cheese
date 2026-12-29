@@ -50,6 +50,7 @@ class Cfg {
    */
   get description() {
     const cfgMap: ICfgKey = {
+      materials: this.getConfig('materials'),
       theme: this.getConfig('theme'),
       ai: this.getConfig('ai'),
       meme: this.getConfig('meme'),

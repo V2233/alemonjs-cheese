@@ -1,15 +1,10 @@
 import { pluginInfo } from '@src/package';
-import { createMD5 } from '@src/shared/utils/index';
 import { join } from 'node:path';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-const cachePath = join(pluginInfo.DATA_PATH, 'assets', 'cache');
-if (!existsSync(cachePath)) mkdirSync(cachePath, { recursive: true });
-
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const maskDataPath = join(pluginInfo.DATA_PATH, 'maskDB.json');
 if (!existsSync(maskDataPath)) writeFileSync(maskDataPath, JSON.stringify([]), 'utf-8');
 
 export let pngsList: Array<any> = JSON.parse(readFileSync(maskDataPath, 'utf8'));
-// let cd: NodeJS.Timeout | null = null
 
 /**
  * 获取png列表
@@ -46,10 +41,9 @@ export const reqPngList = async (keyword = '星星', pageNo = 0, pageSize = 10) 
 
   pngsList = result.code == 200 ? result.data : [];
   writeFileSync(maskDataPath, JSON.stringify(pngsList), 'utf8');
+  return pngsList;
 };
 
 export async function cacheMask(buffer: Buffer) {
-  const path = join(cachePath, (await createMD5(buffer)) + '.png');
-  if (!existsSync(path)) writeFileSync(path, buffer);
   return 'data:image/png;base64,' + buffer.toString('base64');
 }

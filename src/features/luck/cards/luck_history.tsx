@@ -1,3 +1,4 @@
+import Cfg from '@src/app/config';
 import css_luck from '@src/shared/styles/luck/luck.css';
 import css_output from '@src/shared/styles/main.css';
 import { pluginInfo } from '@src/package';
@@ -47,36 +48,30 @@ export default function App({ data, theme }: Props) {
   };
 
   // 指定图表的配置项和数据
+  const ink = Cfg.getConfig('theme').model === 'dark' ? '#f1f5f9' : '#24324a';
   const option = {
+    animation: false,
     tooltip: {},
     grid: {
-      top: 80,
-      bottom: 30,
+      top: 24,
+      bottom: 92,
       borderColor: 'rgb(175, 175, 175)',
     },
     xAxis: {
+      axisLabel: {
+        color: ink,
+        interval: 0,
+        lineHeight: 15,
+        formatter: (date: string, index: number) => date + '\n' + luckSum[index].split('+').join('\n'),
+      },
       type: 'category',
       data: xArr,
     },
-    yAxis: {
-      type: 'value',
-    },
+    yAxis: { axisLabel: { color: ink }, min: 0, max: 7, type: 'value' },
     series: [
       {
         type: 'line',
         data: yArr,
-        label: {
-          show: true, // 显示标签
-          rotate: 90,
-          color: 'black',
-          backgroundColor: 'transparent',
-          fontFamily: 'Microsoft YaHei',
-          fontWeight: 600,
-          position: 'top', // 标签的位置，可以是 'top'、'bottom'、'left'、'right'、'inside'、'insideTop'、'insideBottom'、'insideLeft'、'insideRight'
-          formatter: function (params) {
-            return luckSum[params.dataIndex]; // 根据数据索引返回对应的标签
-          },
-        },
         markLine: {
           data: [
             {
@@ -102,14 +97,18 @@ export default function App({ data, theme }: Props) {
     height: 300,
   });
 
-  chart.setOption(option);
-
-  const chartHtml = chart.renderToSVGString();
+  let chartHtml: string;
+  try {
+    chart.setOption(option);
+    chartHtml = chart.renderToSVGString();
+  } finally {
+    chart.dispose();
+  }
 
   return (
     <Template styleSheet={[css_output, css_luck]} theme={theme}>
       <Container>
-        <HeaderBox title="今日运势" description="Good Luck！">
+        <HeaderBox title="历史运势" description={`最近 ${playerData.length} 次抽签`}>
           {/* <img className="sv_logo" src={`${publicPath}/${data.starcolor}.png`} /> */}
         </HeaderBox>
 
@@ -126,7 +125,7 @@ export default function App({ data, theme }: Props) {
 
               <div>
                 <div className="avatar_box">
-                  <img className="user_avator" src={data.avator} />
+                  <img className="user_avator" src={data.avator || pluginInfo.PUBLIC_PATH + '/cheese.png'} />
                 </div>
 
                 <div className="title text-3xl" style={{ margin: '20px 0 20px 65px' }}>
@@ -141,7 +140,7 @@ export default function App({ data, theme }: Props) {
                   <div className="title text-center flex" style={{ margin: '5px 0 0 5px' }}>
                     <img className="luckyBag" src={`${publicPath}/御神像.png`} />
                     <span className="ml-1 text-lg mb-1 align-top">
-                      <em>近七日运势纪录</em>
+                      <em>近期运势记录</em>
                     </span>
                   </div>
                 </legend>
@@ -149,9 +148,9 @@ export default function App({ data, theme }: Props) {
                   <div
                     id="chart-main"
                     className="relative"
-                    style={{ width: '450px', height: '300px', zIndex: '20' }}
+                    style={{ width: '100%', height: '300px', zIndex: '20' }}
                   >
-                    <div dangerouslySetInnerHTML={{ __html: chartHtml }} />;
+                    <div dangerouslySetInnerHTML={{ __html: chartHtml }} />
                   </div>
                 </div>
               </fieldset>

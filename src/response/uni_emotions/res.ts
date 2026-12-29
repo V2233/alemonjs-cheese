@@ -1,7 +1,10 @@
+import { downloadImage as download } from '@src/infrastructure/materials/cache';
+import { randomUUID } from 'node:crypto';
+import { numberButtons, type Buttons } from '@src/infrastructure/platform/buttonLayout';
 import Cfg from '@src/app/config';
 import { cacheMask, pngsList, reqPngList } from '@src/features/uni_emotions/service';
 import { useErrorContext } from '@src/infrastructure/platform/error';
-import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
 import type { IEmoDetail } from '@src/features/uni_emotions/types';
 import { toMarkdown } from '@src/features/markdown/service';
@@ -9,8 +12,15 @@ import { ResultCode, useEvent, useMention } from 'alemonjs';
 
 import { mixMode } from '@src/features/uni_emotions/utils/mixMode';
 
-let pageNo = 0;
-let curKeyword = '星星';
+type Search = { token: string; list: IEmoDetail[]; keyword: string; page: number };
+const searches = new Map<string, Search>();
+const tools: Buttons = [
+  [
+    ['搜索图片', '搜索图片', 'input'],
+    ['混合模式', '混合模式'],
+    ['帮助', '头像合成帮助'],
+  ],
+];
 const pageSize = 15;
 let mixBlendMode = 'overlay';
 const getHybridTip = () => {
@@ -30,137 +40,121 @@ export default async () => {
   }
 
   await useErrorContext(async () => {
-    if (Cfg.getConfig('composite_img').enabled !== true) {
+    const text = event.current.MessageText;
+    const key = JSON.stringify([
+      event.current.Platform,
+      event.current.BotId,
+      event.current.GuildId,
+      event.current.UserId,
+    ]);
+    const last = searches.get(key);
+    const shortcut = /^第[1-9]\d*页$/.test(text);
+    const enabled = Cfg.getConfig('composite_img').enabled === true;
+    if (shortcut && (!enabled || !last)) return next();
+    if (!enabled) {
       await sendAtText('暂不可用~');
-      next();
-      return;
+      return next();
     }
-    // 被At的人
-    const [mention] = useMention(event.current);
-    const botSelf = await mention.findOne({ IsBot: false });
-    const user = botSelf.code == ResultCode.Ok ? botSelf.data : null;
-
-    if (/混合模式(.*)/.test(event.current.MessageText)) {
-      if (/混合模式$/.test(event.current.MessageText)) {
-        const img = await Pictures('markdown', {
-          data: {
-            title: '图片合成混合模式设置',
-            html: await toMarkdown(
-              `## 发送\`\`\`混合模式+序号\`\`\`更改混合模式\n>当前模式：${mixBlendMode}\n` + getHybridTip()
-            ),
-          },
+    const action = text.match(/^(?:\/|#)?(获取图片|合成头像|搜索图片翻页)(\d+) @([a-f0-9-]+)$/);
+    if (action && action[3] !== last?.token)
+      return sendAtText('搜索结果已更新，请使用最新列表。', { buttons: tools });
+    if (shortcut || /搜索图片/.test(text)) {
+      const manual = text.match(/^(?:(?:\/|#)?搜索图片)?第([1-9]\d*)页$/);
+      if (manual && !last) return sendAtText('请先搜索图片。', { buttons: tools });
+      const page = manual ? Number(manual[1]) - 1 : action ? Number(action[2]) : 0;
+      const keyword = action || manual ? last!.keyword : text.replace(/.*搜索图片/, '').trim() || '星星';
+      const result = await reqPngList(keyword, page, pageSize);
+      const list: IEmoDetail[] = result
+        .slice(0, pageSize)
+        .map((info, id) => ({ id, url: info.largeUrl, tag: info.tagList, detail: info.detailInfo }));
+      if (!list.length) return sendAtText('没有更多图片了，换个关键词试试。', { buttons: tools });
+      const token = randomUUID();
+      searches.delete(key);
+      if (searches.size >= 256) searches.delete(searches.keys().next().value!);
+      searches.set(key, { list, token, page, keyword });
+      const nav = numberButtons(list.length, (i) => `获取图片${i} @${token}`);
+      nav.push([]);
+      if (page > 0) nav.at(-1)!.push(['上一页', `搜索图片翻页${page - 1} @${token}`]);
+      if (list.length === pageSize) nav.at(-1)!.push(['下一页', `搜索图片翻页${page + 1} @${token}`]);
+      nav.at(-1)!.push(['搜索', '搜索图片', 'input']);
+      return sendCard({
+        image: Pictures('emoList', { data: { list, pageNo: page } }),
+        buttons: nav,
+        plainHint: [
+          '获取图片0 | 合成头像0 | 搜索图片星星',
+          page > 0 ? `搜索图片第${page}页` : '',
+          list.length === pageSize ? `搜索图片第${page + 2}页` : '',
+        ]
+          .filter(Boolean)
+          .join(' | '),
+        current: () => searches.get(key)?.token === token,
+        fallback: list.map((i) => i.id + ' · ' + (i.detail || i.tag || '预览图片')).join('\n'),
+      });
+    }
+    if (/混合模式(.*)/.test(text)) {
+      if (/混合模式$/.test(text)) {
+        const tip = `发送混合模式+序号更改混合模式\n当前模式：${mixBlendMode}\n` + getHybridTip();
+        return sendCard({
+          image: async () =>
+            Pictures('markdown', { data: { title: '图片合成混合模式设置', html: await toMarkdown(tip) } }),
+          fallback: tip,
+          buttons: [
+            [
+              ['更改模式', '混合模式', 'input'],
+              ['搜索图片', '搜索图片', 'input'],
+              ['帮助', '头像合成帮助'],
+            ],
+          ],
         });
-
-        if (typeof img != 'boolean') {
-          await sendAtImage(img);
-        } else {
-          await sendAtText('图片加载失败');
-        }
-      } else {
-        const id = Number(event.current.MessageText.replace(/.*混合模式/, ''));
-        if (!Number.isInteger(id) || id < 1 || id > mixMode.length) {
-          await sendAtText('序号不对呢~');
-          return;
-        } else {
-          mixBlendMode = mixMode[id - 1].name;
-          await sendAtText(`混合模式已更改为【${mixMode[id - 1].desc}】`);
-          return;
-        }
       }
+      const id = Number(text.replace(/.*混合模式/, ''));
+      if (!Number.isInteger(id) || id < 1 || id > mixMode.length)
+        return sendAtText('序号不对呢~', { buttons: tools });
+      mixBlendMode = mixMode[id - 1].name;
+      return sendAtText(`混合模式已更改为【${mixMode[id - 1].desc}】`, { buttons: tools });
     }
-
-    if (/头像合成帮助/.test(event.current.MessageText)) {
-      await sendAtText(
-        `--------万能头像合成--------\n\n` +
-          `【(头像合成指令)】触发头像合成，默认【国庆】，加数字则合成指定背景头像\n\n` +
-          `【切换关键词(关键词)】搜索并切换头像背景列表，头像合成触发指令会自动更新为该关键词,旧指令作废\n\n` +
-          `【设置头像合成指令(正则指令)】用于显式设置触发头像合成的正则指令以满足复杂正则\n\n` +
-          `【第2页】切换当前头像背景列表页码，默认每次发10条\n\n` +
-          `【混合模式(序号)】不加序号则发送混合模式介绍\n\n` +
-          `【(开启|关闭)背景预览】关闭切换关键词时的预览图片，可显著加快切换速度`
+    if (/头像合成帮助/.test(text)) {
+      return sendAtText(
+        '万能头像合成\n发送「搜索图片星星」查找素材，点击序号预览。\n「获取图片2」查看原图，「合成头像2」合成头像，可 @群友。\n发送「混合模式」查看效果说明。',
+        {
+          buttons: [
+            [
+              ['星星素材', '搜索图片星星'],
+              ['混合模式', '混合模式'],
+            ],
+            [['搜索图片', '搜索图片', 'input']],
+          ],
+        }
       );
     }
-
-    if (/搜索图片(.*)/.test(event.current.MessageText)) {
-      curKeyword = event.current.MessageText.replace(/.*搜索图片/, '') ?? curKeyword;
-
-      await reqPngList(curKeyword, pageNo, pageSize);
-
-      const pics: IEmoDetail[] = [];
-
-      let index = 0;
-      for (const info of pngsList) {
-        pics.push({
-          url: info.largeUrl,
-          id: index,
-          tag: info.tagList,
-          detail: info.detailInfo,
-        });
-        index++;
-      }
-
-      const img = await Pictures('emoList', {
-        data: {
-          list: pics,
-          pageNo: pageNo,
-        },
-      });
-
-      if (typeof img != 'boolean') {
-        await sendAtImage(img);
-      } else {
-        await sendAtText('图片加载失败');
-      }
-      // cd = setTimeout(()=>{
-      //     cd && clearTimeout(cd)
-      //     cd = null
-      // },30 * 1000)
-    }
-
-    let match: RegExpMatchArray | null;
-
-    if ((match = event.current.MessageText.match(/获取图片(\d+)/))) {
-      const id = Number(match[1]);
-      if (id < 0 || id >= pngsList.length) {
-        return await sendAtText(`发送0~${pageSize - 1}`);
-      }
-      const url = pngsList[id].largeUrl;
-
-      const res = await fetch(url);
-      const maskBuffer = Buffer.from(await res.arrayBuffer());
-      await sendAtImage(maskBuffer);
-    }
-
-    if ((match = event.current.MessageText.match(/合成头像(\d+)/))) {
-      const id = Number(match[1]);
-      if (id < 0 || id >= pngsList.length) {
-        return await sendAtText(`发送0~${pageSize - 1}`);
-      }
-      let url = pngsList[id].largeUrl;
-
-      const res = await fetch(url);
-      const maskBuffer = Buffer.from(await res.arrayBuffer());
-
-      url = await cacheMask(maskBuffer);
-      const img = await Pictures('makeEmo', {
-        data: {
-          originUrl:
-            (user ? user : event.current).UserAvatar ||
-            `https://q1.qlogo.cn/g?b=qq&s=0&nk=${event.current.UserId}`,
-          maskUrl: url,
-          mixBlendMode,
-        },
-      });
-      // send
-      if (typeof img != 'boolean') {
-        await sendAtImage(img);
-      } else {
-        await sendAtText('图片加载失败');
-      }
-    }
-
-    if (/^第(\d+)页$/.test(event.current.MessageText)) {
-      pageNo = (Number((/第(\d+)页/.exec(event.current.MessageText) || [])[1]) || 1) - 1;
-    }
+    const match = text.match(/(获取图片|合成头像)(\d+)/);
+    if (!match) return;
+    const id = Number(match[2]);
+    const url = last ? last.list[id]?.url : pngsList[id]?.largeUrl;
+    if (!url) return sendAtText('请先搜索图片，并使用列表中的序号。', { buttons: tools });
+    const suffix = last ? ' @' + last.token : '';
+    const preview = match[1] === '获取图片';
+    const [mention] = useMention(event.current);
+    const botSelf = await mention.findOne({ IsBot: false });
+    const user = botSelf.code === ResultCode.Ok ? botSelf.data : null;
+    const originUrl =
+      (user || event.current).UserAvatar || `https://q1.qlogo.cn/g?b=qq&s=0&nk=${event.current.UserId}`;
+    return sendCard({
+      image: async () => {
+        const buffer = await download(url);
+        if (preview) return buffer;
+        return Pictures('makeEmo', { data: { originUrl, maskUrl: await cacheMask(buffer), mixBlendMode } });
+      },
+      current: () => searches.get(key) === last,
+      plainHint: (preview ? '合成头像' : '获取图片') + id + ' | 混合模式 | 搜索图片+关键词',
+      fallback: '素材加载失败，请重新搜索或重试。',
+      buttons: [
+        [
+          preview ? ['合成头像', '合成头像' + id + suffix] : ['查看原图', '获取图片' + id + suffix],
+          ['混合模式', '混合模式'],
+        ],
+        [['搜索图片', '搜索图片', 'input']],
+      ],
+    });
   });
 };

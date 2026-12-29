@@ -30,7 +30,7 @@ export default function App({ data, theme }: Props) {
         <HeaderBox title={data.title} description={data.desc}>
           <img
             className="header_logo"
-            src={data.logo_img}
+            src={data.logo_img || undefined}
             style={{
               position: 'absolute',
               bottom: '-20px',

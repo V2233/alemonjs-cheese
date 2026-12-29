@@ -19,3 +19,10 @@ export function rankPage<T extends { playerId: string }>(
     },
   } as const;
 }
+
+export function rankText(title: string, page: number, size: number, lines: string[]) {
+  return [
+    title + ' · 第 ' + page + ' 页',
+    ...(lines.length ? lines.map((line, i) => (page - 1) * size + i + 1 + '. ' + line) : ['暂无排名']),
+  ].join('\n');
+}

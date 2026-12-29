@@ -1,14 +1,16 @@
+import { pageButtons } from '@src/infrastructure/platform/buttonLayout';
+import { rankText } from '@src/shared/ranking';
 import { matchPartner } from '@src/features/marry/service/match';
 /**
  * 娶群友（SQLite 重构版）
  */
 import { useUserAvatar } from '@src/infrastructure/platform/bot';
 import { useErrorContext } from '@src/infrastructure/platform/error';
-import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
-import { useEventStore } from '@src/infrastructure/state/index';
+import { getGlobalEventStore, useEventStore } from '@src/infrastructure/state/index';
 import { requestBuffer } from '@src/shared/utils/index';
-import { ResultCode, useEvent, useMention } from 'alemonjs';
+import { type FormatMarkDown, ResultCode, useEvent, useMention } from 'alemonjs';
 
 import { applyFavor, FavorResult } from '@src/features/marry/service/favor';
 import {
@@ -19,7 +21,7 @@ import {
   stealMarriage,
 } from '@src/features/marry/service/marriage';
 import { getRankPage } from '@src/features/marry/service/rank';
-import { withBaseMdTip, withFavorTip } from '@src/features/marry/ui/tips';
+import { marriageButtons, favorButtons, withFavorTip } from '@src/features/marry/ui/tips';
 import { getPartner } from '@src/features/marry/utils/pair';
 
 const sliceNum = 25;
@@ -39,6 +41,10 @@ export default async () => {
       return;
     }
 
+    if (!getGlobalEventStore()) {
+      await sendAtText('群成员服务暂不可用，请稍后重试。', { buttons: [[['奶酪帮助', '奶酪帮助']]] });
+      return;
+    }
     const store = useEventStore();
     const group = await store.getGroup();
 
@@ -50,11 +56,14 @@ export default async () => {
     // ============ 通用回复：@某人并附头像 ============
     const replyWithPartnerAvatar = async (
       partnerId: string,
-      buildFmd: (fmd: ReturnType<typeof withBaseMdTip>) => any
+      buildFmd: (fmd: FormatMarkDown) => FormatMarkDown
     ) => {
       const avatar = await getAvatarUrl(partnerId);
-      await sendAtImage(await requestBuffer(avatar), {
-        md: (fmd) => buildFmd(withBaseMdTip(fmd)),
+      await sendCard({
+        image: () => requestBuffer(avatar),
+        fallback: '头像暂不可用',
+        buttons: marriageButtons,
+        md: buildFmd,
       });
     };
 
@@ -83,7 +92,7 @@ export default async () => {
 
       // 越界提示
       if (pageMatch && Number(pageMatch[1]) > pageSum) {
-        await sendAtText(`超过页数啦，当前共 ${pageSum} 页哦~`, { md: withBaseMdTip });
+        await sendAtText(`超过页数啦，当前共 ${pageSum} 页哦~`, { buttons: marriageButtons });
         return;
       }
 
@@ -95,23 +104,22 @@ export default async () => {
         loverSum: list.length,
       };
 
-      const img = await Pictures('loverRank', { data: data1 });
-      if (typeof img !== 'boolean') {
-        await sendAtImage(
-          img,
-          pageSum > 1
-            ? {
-                md: (fmd) =>
-                  fmd
-                    .addText(`您还可以发送【`)
-                    .addButton('亲密排行2', { data: '亲密排行2' })
-                    .addText('】查看其他情侣~'),
-              }
-            : undefined
-        );
-      } else {
-        await sendAtText('图片加载失败');
-      }
+      await sendCard({
+        image: Pictures('loverRank', { data: { ...data1, pageSum } }),
+        fallback: rankText(
+          '亲密排行',
+          currentPage,
+          sliceNum,
+          list.map((l) => `${l.nickA || l.spouseA} × ${l.nickB || l.spouseB} · ${l.favor}`)
+        ),
+        buttons: [
+          pageButtons('亲密排行', currentPage, pageSum),
+          [
+            ['我对象呢', '我对象呢'],
+            ['帮助', '奶酪帮助'],
+          ],
+        ],
+      });
       return;
     }
 
@@ -119,14 +127,14 @@ export default async () => {
     if (/我对象呢/.test(event.current.MessageText)) {
       const marriage = findMarriageByUser(event.current.UserId);
       if (!marriage) {
-        await sendAtText(`\n醒醒吧，你还没对象呢！`, { md: withBaseMdTip });
+        await sendAtText(`\n醒醒吧，你还没对象呢！`, { buttons: marriageButtons });
         return;
       }
       const partner = getPartner(marriage, event.current.UserId);
       if (!group?.members[partner]) {
         await sendAtText(
           `\n你的对象不在本群哦，可发送【闹离婚】后重新绑定！\n注意：离婚后你和她将分走一半共同财产`,
-          { md: withBaseMdTip }
+          { buttons: marriageButtons }
         );
         return;
       }
@@ -139,15 +147,15 @@ export default async () => {
     // ============ 强娶 ============
     if (/强(娶|嫁)/.test(event.current.MessageText)) {
       if (!atId) {
-        await sendAtText(`\n真可惜，娶老婆失败了，嘤嘤嘤，要@群友再发送哦~`, { md: withBaseMdTip });
+        await sendAtText(`\n真可惜，娶老婆失败了，嘤嘤嘤，要@群友再发送哦~`, { buttons: marriageButtons });
         return;
       }
       if (event.current.UserId === atId) {
-        await sendAtText(`\n你个自恋狂，是想自己和自己结婚吗？真够离谱的~`, { md: withBaseMdTip });
+        await sendAtText(`\n你个自恋狂，是想自己和自己结婚吗？真够离谱的~`, { buttons: marriageButtons });
         return;
       }
-      if (!store.findMember({ UserId: atId })) {
-        await sendAtText(`\n对方未使用本机器人，不能强娶捏~`, { md: withBaseMdTip });
+      if (!(await store.findMember({ UserId: atId }))) {
+        await sendAtText(`\n对方未使用本机器人，不能强娶捏~`, { buttons: marriageButtons });
         return;
       }
 
@@ -161,7 +169,7 @@ export default async () => {
       }
 
       if (hasMarriage(atId)) {
-        await sendAtText(`\n她今天已经被娶走了，你想干嘛呢~`, { md: withBaseMdTip });
+        await sendAtText(`\n她今天已经被娶走了，你想干嘛呢~`, { buttons: marriageButtons });
         return;
       }
 
@@ -175,24 +183,24 @@ export default async () => {
     // ============ 抢群友 ============
     if (/抢群友/.test(event.current.MessageText)) {
       if (!atId) {
-        await sendAtText(`\n你想抢空气吗？要@群友再发送哦~`, { md: withBaseMdTip });
+        await sendAtText(`\n你想抢空气吗？要@群友再发送哦~`, { buttons: marriageButtons });
         return;
       }
-      if (!store.findMember({ UserId: atId })) {
-        await sendAtText(`\n对方未使用本机器人，不能抢捏~`, { md: withBaseMdTip });
+      if (!(await store.findMember({ UserId: atId }))) {
+        await sendAtText(`\n对方未使用本机器人，不能抢捏~`, { buttons: marriageButtons });
         return;
       }
 
       if (hasMarriage(event.current.UserId)) {
         await sendAtText(`你都已经有对象了，还想抢呢？搞啥呢这是，三妻四妾是吧？爬！`, {
-          md: withBaseMdTip,
+          buttons: marriageButtons,
         });
         return;
       }
 
       const targetMarriage = findMarriageByUser(atId);
       if (!targetMarriage) {
-        await sendAtText(`\n她还没有对象呢，你直接强娶就好了呀~`, { md: withBaseMdTip });
+        await sendAtText(`\n她还没有对象呢，你直接强娶就好了呀~`, { buttons: marriageButtons });
         return;
       }
 
@@ -203,7 +211,7 @@ export default async () => {
       if (roll >= successRate) {
         await sendAtText(
           `\n没抢到哦，你要抢的对象当前亲密值为${targetMarriage.favor?.toFixed(2)}，抢到成功概率为 ${successRate.toFixed(2)}%！`,
-          { md: withBaseMdTip }
+          { buttons: marriageButtons }
         );
         return;
       }
@@ -219,7 +227,7 @@ export default async () => {
     if (/闹离婚/.test(event.current.MessageText)) {
       const marriage = findMarriageByUser(event.current.UserId);
       if (!marriage) {
-        await sendAtText(`\n醒醒吧，你连对象都没有，跟锤子离婚呢~`, { md: withBaseMdTip });
+        await sendAtText(`\n醒醒吧，你连对象都没有，跟锤子离婚呢~`, { buttons: marriageButtons });
         return;
       }
       const a = group?.members[marriage.spouseA];
@@ -236,8 +244,7 @@ export default async () => {
         `五、亲密值将在【确认离婚】时【清零】`;
 
       await sendAtText(agreement, {
-        md: withBaseMdTip,
-        btns: (fbg) => fbg.addRow().addButton('确认离婚', '确认离婚'),
+        buttons: [[['确认离婚', '确认离婚', 'input']], ...marriageButtons],
       });
       return;
     }
@@ -245,10 +252,10 @@ export default async () => {
     if (/确认离婚/.test(event.current.MessageText)) {
       const result = divorce(event.current.UserId);
       if (!result) {
-        await sendAtText(`\n醒醒吧，你连对象都没有，跟锤子离婚呢~`, { md: withBaseMdTip });
+        await sendAtText(`\n醒醒吧，你连对象都没有，跟锤子离婚呢~`, { buttons: marriageButtons });
         return;
       }
-      await sendAtText(`\n没想到你们走到了这一步，那就将来再会吧~`, { md: withBaseMdTip });
+      await sendAtText(`\n没想到你们走到了这一步，那就将来再会吧~`, { buttons: marriageButtons });
       return;
     }
 
@@ -269,13 +276,14 @@ export default async () => {
 
       if (status === 'empty') {
         await sendAtText(`\n群里已经没有单身的人啦，你今天是单身贵族哦~`, {
-          md: withBaseMdTip,
+          buttons: marriageButtons,
         });
         return;
       }
 
       await sendAtText(`\n你今天的老婆是 `, {
-        md: (fmd) => withBaseMdTip(fmd.addMention(picked).addText(`\n看好ta哦，别让ta被抢走了~`)),
+        buttons: marriageButtons,
+        md: (fmd) => fmd.addMention(picked).addText(`\n看好ta哦，别让ta被抢走了~`),
       });
       return;
     }
@@ -294,7 +302,7 @@ export default async () => {
 
       const marriage = findMarriageByUser(event.current.UserId);
       if (!marriage) {
-        await sendAtText(`\n你还没对象呢，提升个锤子好感！`, { md: withBaseMdTip });
+        await sendAtText(`\n你还没对象呢，提升个锤子好感！`, { buttons: marriageButtons });
         return;
       }
       const partner = getPartner(marriage, event.current.UserId);
@@ -313,7 +321,7 @@ export default async () => {
       }
 
       if (!result) {
-        await sendAtText(`\n你还没对象呢，提升个锤子好感！`, { md: withBaseMdTip });
+        await sendAtText(`\n你还没对象呢，提升个锤子好感！`, { buttons: marriageButtons });
         return;
       }
 
@@ -333,11 +341,11 @@ export default async () => {
       };
 
       await sendAtText('', {
+        buttons: favorButtons,
         md: (fmd) =>
           withFavorTip(
             fmd.addText(tipMap[action]).addMention(partner).addText(suffixMap[action]),
-            result.favor,
-            partner
+            result.favor
           ),
       });
       return;

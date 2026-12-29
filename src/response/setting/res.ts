@@ -1,6 +1,6 @@
 import { updateSetting } from '@src/features/setting/service';
 import { useErrorContext } from '@src/infrastructure/platform/error';
-import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
 import Cfg from '@src/app/config';
 import { sleep } from '@src/shared/utils/index';
@@ -18,15 +18,23 @@ export default async () => {
 
   await useErrorContext(async () => {
     const txt = event.current.MessageText.replace(/.*奶酪设置/, '');
-    if (!txt) {
-      const img = await Pictures('setting', {
-        data: Cfg.description,
+    const show = () => {
+      const data = Cfg.description;
+      return sendCard({
+        image: Pictures('setting', { data }),
+        buttons: [
+          [
+            ['查看设置', '奶酪设置'],
+            ['奶酪帮助', '奶酪帮助'],
+          ],
+        ],
+        fallback: data
+          .flatMap((group) => group.value.map((prop) => prop.title + ' · ' + prop.desc))
+          .join('\n'),
       });
-      if (typeof img != 'boolean') {
-        await sendAtImage(img);
-      } else {
-        await sendAtText('图片加载失败');
-      }
+    };
+    if (!txt) {
+      await show();
       next();
       return;
     }
@@ -48,16 +56,6 @@ export default async () => {
 
     await sleep(500);
 
-    // pic
-    const img = await Pictures('setting', {
-      data: Cfg.description,
-    });
-
-    // send
-    if (typeof img != 'boolean') {
-      await sendAtImage(img);
-    } else {
-      await sendAtText('图片加载失败');
-    }
+    await show();
   });
 };

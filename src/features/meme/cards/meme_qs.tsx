@@ -28,12 +28,20 @@ export default function App({ data, theme }: Props) {
   return (
     <Template theme={theme} styleSheet={[css_output]}>
       <Container>
-        <HeaderBox title="看图识梗" description="加入群战展示你的懂王实力吧~" avatar={data.avatar} />
+        <HeaderBox
+          title="看图识梗"
+          description={data.choices ? `本轮共 ${data.choices.length} 个选项 · 首个有效回答计分` : '本轮结算'}
+          avatar={data.avatar}
+        />
         <DataBox>
           <TabLable text={currentTime} />
           <div className="list">
             <Item classname="itemOne">
-              <img className="w-auto rounded-s" src={data.url} />
+              <img
+                className="w-auto rounded-s"
+                style={{ maxWidth: '100%', maxHeight: 420, objectFit: 'contain', margin: '0 auto' }}
+                src={data.url}
+              />
             </Item>
             <Item classname="itemOne">
               <div className="text-3xl font-bold text-wrap mb-2">
@@ -41,8 +49,23 @@ export default function App({ data, theme }: Props) {
               </div>
               {data.choices &&
                 data.choices.map((choice, index: number) => (
-                  <div className="text-2xl font-semibold text-wrap" key={choice.id}>
-                    <span style={{ color: '#' + cfg.mask_color }}>【{index}】</span>
+                  <div
+                    className="text-2xl font-semibold text-wrap"
+                    style={{ display: 'flex', gap: 10, padding: '6px 0', alignItems: 'baseline' }}
+                    key={index}
+                  >
+                    <span
+                      style={{
+                        backgroundColor: '#' + cfg.mask_color,
+                        color: 'white',
+                        borderRadius: 8,
+                        minWidth: 40,
+                        textAlign: 'center',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {index}
+                    </span>
                     {choice.title}
                   </div>
                 ))}

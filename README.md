@@ -9,6 +9,10 @@ ALemonJS 群聊娱乐插件。群里发送 `奶酪帮助` 查看菜单，发送 
 | 让 AgentLink 调用奶酪 | [Expose 接入与 14 个动作](docs/expose.md) |
 | 运行源码、添加玩法、执行测试 | [开发与验收](docs/development.md) |
 
+## 素材包
+
+本分支内置 24 张看图识梗题图。机器人主人发送 `/奶酪素材` 查看状态，发送 `/奶酪安装素材 全部` 安装 [完整题库](https://github.com/V2233/alemonjs-cheese/tree/materials-meme) 和 [运势动画](https://github.com/V2233/alemonjs-cheese/tree/materials-luck)。支持分包更新、离线安装和旧版原图。详见[素材管理](docs/admin.md#可选素材管理)。
+
 ## 快速安装
 
 本文对应本仓库当前源码。包版本仍为 `1.1.6`，已发布的同版本包可能与当前源码不同。要运行本次重构，请按[源码开发步骤](docs/development.md)构建。

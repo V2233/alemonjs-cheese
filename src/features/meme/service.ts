@@ -1,5 +1,7 @@
+import { available, resolveMaterial } from '@src/infrastructure/materials/index';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { pluginInfo } from '@src/package';
 import type { IGengItem } from './types';
 import { db, getPlayer, savePlayer, ensureGroup, getGroup, saveGroup, updateGroupField } from './store';
@@ -11,7 +13,9 @@ export const gengList: IGengItem[] =
 const timeoutCache: { [key: string]: NodeJS.Timeout } = Object.create(null);
 // 冷却计时器（抢答后 interval 秒发下一题）
 export const intervalCache: { [key: string]: NodeJS.Timeout } = Object.create(null);
-// 本题发出时间戳，用于计算剩余秒数
+// 同一张题图可以重复抽到，按钮使用单独的轮次标识。
+const rounds = new Map<string, string>();
+export const currentRound = (id: string) => rounds.get(id);
 const degreesAtStart = new Map<string, number>();
 export function questionDegree(id: string) {
   return degreesAtStart.get(id);
@@ -63,6 +67,7 @@ export function clearTimers(id: string) {
   delete intervalCache[id];
   delete questionTs[id];
   degreesAtStart.delete(id);
+  rounds.delete(id);
 }
 export function disposeGames() {
   for (const id of new Set([...degreesAtStart.keys(), ...Object.keys(intervalCache)])) clearTimers(id);
@@ -78,7 +83,16 @@ export function setDifficulty(id: string, level: string) {
 }
 export function startQuestion(id: string, onTimeout?: () => void) {
   const group = groupFor(id);
-  const index = Math.floor(Math.random() * gengList.length);
+  const names = shuffle(available('meme'));
+  let QsPic: string | undefined;
+  let index = -1;
+  for (const name of names) {
+    index = Number(name.slice(0, -4));
+    if (!gengList[index]) continue;
+    QsPic = resolveMaterial('meme', name);
+    if (QsPic) break;
+  }
+  if (!QsPic) throw new Error('暂无可用题图，请机器人主人发送「奶酪修复素材 识梗」。');
   const correct = gengList[index];
   const options = getRandomElements(
     gengList.filter((item) => item.title !== correct.title),
@@ -88,6 +102,8 @@ export function startQuestion(id: string, onTimeout?: () => void) {
   const next = { ...group, status: 'questioning' as const, id: index, ans: mixedAns.indexOf(correct) };
   saveGroup(id, next);
   clearTimers(id);
+  const round = randomUUID();
+  rounds.set(id, round);
   degreesAtStart.set(id, group.degree);
   questionTs[id] = Date.now();
   timeoutCache[id] = setTimeout(() => {
@@ -97,8 +113,8 @@ export function startQuestion(id: string, onTimeout?: () => void) {
     onTimeout?.();
   }, group.cd * 1000);
   timeoutCache[id].unref();
-  const imageUrl = 'apps/geng/question/' + index + '.png';
-  return { group: next, mixedAns, imageUrl, QsPic: join(pluginInfo.PUBLIC_PATH, imageUrl) };
+  const imageUrl = relative(pluginInfo.PUBLIC_PATH, QsPic).split(sep).join('/');
+  return { round, group: next, mixedAns, imageUrl, QsPic };
 }
 
 export function submitAnswer(id: string, userId: string, answer: number) {

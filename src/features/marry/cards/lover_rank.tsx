@@ -1,14 +1,16 @@
+import { RankHeader } from '@src/shared/components/RankHeader';
 import css_output from '@src/shared/styles/main.css';
 import css_marry from '@src/shared/styles/marry/marry.css';
 import { pluginInfo } from '@src/package';
 import type { IMarriageDisplay } from '@src/features/marry/types';
 import React from 'react';
 
-import { Container, DataBox, HeaderBox, Template } from '@src/shared/components/common';
+import { Container, DataBox, Template } from '@src/shared/components/common';
 
 interface IData {
   list: IMarriageDisplay[];
   loverSum: number;
+  pageSum?: number;
   currentUserId: number;
   currentPage: number;
   sliceNum: number;
@@ -23,18 +25,16 @@ export default function App({ data, theme }: Props) {
   return (
     <Template styleSheet={[css_output, css_marry]} theme={theme}>
       <Container style={{ color: 'white', boxShadow: '0 5px 10px 0 rgb(255 255 255 / 20%)' }}>
-        <HeaderBox
+        <RankHeader
           title="恩爱排行榜"
-          description={`Gay, you're so appealing！ 当前共${data.loverSum}对情侣脱单~`}
-          style={{
-            background: 'rgba(0, 0, 0, 0)',
-            boxShadow: '0 5px 10px 0 rgb(255 255 255 / 20%)',
-          }}
-          titleStyle={{ fontFamily: 'NZBZ', fontSize: '40px', fontWeight: 500 }}
+          page={data.currentPage}
+          pages={data.pageSum ?? 1}
+          summary={`本页共 ${data.loverSum} 对情侣`}
         />
 
         <DataBox style={{ paddingTop: '5px', boxShadow: '1px 1px 3px 1px rgb(245 246 251 / 80%)' }}>
           <div className="list flex-col pl-2.5">
+            {!data.list.length && <div className="lb">暂无排名</div>}
             {data.list.map((l, i: number) => {
               const curUserId = (data.currentPage - 1) * data.sliceNum + i + 1;
               return (

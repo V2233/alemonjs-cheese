@@ -40,6 +40,7 @@ interface IMermaid {
 }
 
 export interface ICfgKey {
+  materials: { mirrors: string[] };
   theme: ITheme;
   meme: IMeme;
   composite_img: ICompositeImg;

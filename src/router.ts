@@ -1,7 +1,16 @@
 import { Router } from 'alemonjs';
 const router = Router.create();
 const events = ['message.create', 'private.message.create'] as const;
+router.res(
+  {
+    events: [...events],
+    regular:
+      /^[#/]?奶酪(?:素材(?:状态)?|(?:安装|更新|检查|修复|卸载|缺失)素材.*|清理缓存|确认素材操作 [a-f0-9-]+|取消素材操作)$/,
+  },
+  () => import('@src/response/materials/res')
+);
 router.res({ events: [...events] }, () => import('@src/response/help/res'));
+router.res({ events: [...events], regular: /^(\/|#)?(md|mm)/ }, () => import('@src/response/markdown/res'));
 router.res(
   {
     events: [...events],
@@ -10,10 +19,12 @@ router.res(
   () => import('@src/response/luck/res')
 );
 router.res(
-  { events: [...events], regular: /头像合成帮助|搜索图片|获取图片(.*)|混合模式(.*)|合成头像(.*)/ },
+  {
+    events: [...events],
+    regular: /^第[1-9]\d*页$|头像合成帮助|搜索图片|获取图片(.*)|混合模式(.*)|合成头像(.*)/,
+  },
   () => import('@src/response/uni_emotions/res')
 );
-router.res({ events: [...events], regular: /^(\/|#)?(md|mm)/ }, () => import('@src/response/markdown/res'));
 router.res(
   {
     events: [...events],
@@ -23,7 +34,10 @@ router.res(
   () => import('@src/response/marry/res')
 );
 router.res(
-  { events: [...events], regular: /看图识梗|^结束$|懂王排行|识梗难度设置(.*)|^\d+$/ },
+  {
+    events: [...events],
+    regular: /^(?:\/|#)?奶酪(?:答题 \d+|结束) @[a-f0-9-]+$|看图识梗|^结束$|懂王排行|识梗难度设置(.*)|^\d+$/,
+  },
   () => import('@src/response/meme/res')
 );
 router.res({ events: [...events], regular: /奶酪设置/ }, () => import('@src/response/setting/res'));

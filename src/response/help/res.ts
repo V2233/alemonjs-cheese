@@ -1,5 +1,7 @@
+import type { Buttons } from '@src/infrastructure/platform/buttonLayout';
+import { marriageButtons } from '@src/features/marry/ui/tips';
 import { useErrorContext } from '@src/infrastructure/platform/error';
-import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
 import { pluginInfo } from '@src/package';
 import Cfg from '@src/app/config';
@@ -16,44 +18,107 @@ export default async () => {
     const help = Cfg.getConfig('help');
     const custom_reg = new RegExp(help?.custom?.reg || '^我的帮助');
 
-    if (custom_reg.test(event.current.MessageText)) {
+    const custom = custom_reg.test(event.current.MessageText);
+    const menu = event.current.MessageText.match(/^(?:\/|#)?奶酪帮助(?: (运势|识梗|群友|工具))?$/);
+    if (custom || menu) {
+      const category = custom ? undefined : menu?.[1];
+      const groups: Record<string, string[]> = {
+        运势: ['今日运势'],
+        识梗: ['看图识梗'],
+        群友: ['娶群友'],
+        工具: ['自定义帮助图', '其它', '合成头像'],
+      };
+      const enabled = Cfg.getConfig('composite_img').enabled === true;
+      const tools: Buttons = [
+        [
+          ['奶酪设置', '奶酪设置'],
+          ['排版示例', 'md'],
+          ['图表示例', 'mm'],
+        ],
+        enabled ? [['头像合成', '头像合成帮助']] : [],
+        event.current.IsMaster ? [['素材管理', '/奶酪素材']] : [],
+      ];
+      const actions: Record<string, Buttons> = {
+        运势: [
+          [
+            ['今日运势', '今日运势'],
+            ['历史运势', '历史运势'],
+            ['财富榜', '运势财富榜'],
+          ],
+          [
+            ['祝福@', '祝福', 'input'],
+            ['诅咒@', '诅咒', 'input'],
+            ['逆天改命', '逆天改命', 'input'],
+          ],
+        ],
+        识梗: [
+          [
+            ['看图识梗', '看图识梗'],
+            ['懂王排行', '懂王排行'],
+          ],
+          ['简单', '一般', '困难', '地狱'].map((level) => [level, '识梗难度设置' + level, 'input'] as const),
+        ],
+        群友: marriageButtons,
+        工具: tools,
+      };
+      const home: Buttons = event.current.IsPrivate
+        ? tools
+        : [
+            [
+              ['运势', '奶酪帮助 运势'],
+              ['识梗', '奶酪帮助 识梗'],
+              ['群友', '奶酪帮助 群友'],
+              ['工具', '奶酪帮助 工具'],
+            ],
+            [
+              ['今日运势', '今日运势'],
+              ['看图识梗', '看图识梗'],
+            ],
+          ];
+      const buttons: Buttons = custom
+        ? [[['奶酪帮助', '奶酪帮助']]]
+        : category
+          ? [
+              ...(event.current.IsPrivate && category !== '工具' ? [] : actions[category]),
+              [['全部帮助', '奶酪帮助']],
+            ]
+          : home;
       let logoImg = help?.custom?.logo_img as string;
-      if (logoImg) logoImg = logoImg.startsWith('http') ? logoImg : resolve(pluginInfo.DATA_PATH, logoImg);
-      const img = await Pictures('help', {
-        data: {
-          title: help?.custom?.title,
-          desc: help?.custom?.desc,
-          list: help?.custom?.list,
-          width: help?.custom?.width,
-          logo: help?.custom?.logo,
-          logo_img: logoImg,
-        },
-      });
-      // send
-      if (typeof img != 'boolean') {
-        await sendAtImage(img);
-      } else {
-        await sendAtText('图片加载失败');
+      if (custom && logoImg && !logoImg.startsWith('http')) logoImg = resolve(pluginInfo.DATA_PATH, logoImg);
+      const list = [...((custom ? help.custom?.list : help.default) ?? [])];
+      if (enabled && !custom && !list.some((group) => group.title === '合成头像')) {
+        list.push({
+          title: '合成头像',
+          desc: '',
+          list: [
+            { label: '头像合成帮助', desc: '查看合成说明' },
+            { label: '搜索图片星星', desc: '输入关键词查找素材' },
+            { label: '获取图片0', desc: '预览第一个素材' },
+            { label: '合成头像0', desc: '可 @群友' },
+            { label: '混合模式', desc: '查看或设置合成效果' },
+            { label: '搜索图片第2页', desc: '切换当前搜索结果' },
+          ],
+        });
       }
-      return;
-    }
-
-    if (/^(\/|#)?奶酪帮助$/.test(event.current.MessageText)) {
-      const img = await Pictures('help', {
-        data: {
-          title: '奶酪帮助',
-          desc: 'Cheese Menu',
-          list: help.default ?? [],
-          logo_img: resolve(pluginInfo.PUBLIC_PATH, 'cheese.png'),
-        },
+      const visible = category ? list.filter((group) => groups[category].includes(group.title)) : list;
+      const data = custom
+        ? { ...help.custom, list: visible, logo_img: logoImg }
+        : {
+            title: category ? '奶酪帮助 · ' + category : '奶酪帮助',
+            desc: 'Cheese Menu',
+            list: visible,
+            logo_img: resolve(pluginInfo.PUBLIC_PATH, 'cheese.png'),
+          };
+      await sendCard({
+        image: Pictures('help', { data }),
+        buttons,
+        fallback: [
+          data.title,
+          ...visible.map((group) =>
+            [group.title, ...group.list.map((item) => item.label + ' · ' + item.desc)].join('\n')
+          ),
+        ].join('\n'),
       });
-      // send
-      if (typeof img != 'boolean') {
-        await sendAtImage(img);
-      } else {
-        await sendAtText('图片加载失败');
-      }
-
       return;
     }
 

@@ -5,8 +5,32 @@ import { render, renderPng } from 'sebastianjs';
 export async function toMarkdown(text: string) {
   const renderer = new marked.Renderer();
 
-  renderer.code = ({ text }) => '<pre><code class="hljs">' + hljs.highlightAuto(text).value + '</code></pre>';
-  return marked.parse(text, { renderer, gfm: true, breaks: true });
+  const diagrams = new Map<string, string>();
+  renderer.code = ({ text, lang }) => {
+    const diagram = lang === 'mermaid' && diagrams.get(text);
+    if (diagram) return diagram;
+    return '<pre><code class="hljs">' + hljs.highlightAuto(text).value + '</code></pre>';
+  };
+  return marked.parse(text, {
+    renderer,
+    gfm: true,
+    breaks: true,
+    async: true,
+    async walkTokens(token) {
+      if (token.type !== 'code' || token.lang !== 'mermaid') return;
+      try {
+        const svg = await toMermaid(token.text, 'svg');
+        diagrams.set(
+          token.text,
+          '<img alt="流程图" style="max-width:100%;height:auto" src="data:image/svg+xml;base64,' +
+            Buffer.from(svg).toString('base64') +
+            '">'
+        );
+      } catch {
+        // 单个流程图语法错误时保留代码块和其余正文。
+      }
+    },
+  });
 }
 
 interface IMermaidFormat {
