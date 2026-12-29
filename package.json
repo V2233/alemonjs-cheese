@@ -1,6 +1,6 @@
 {
   "name": "alemonjs-cheese",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "description": "alemonjs插件",
   "author": "smallv",
   "main": "lib/index.js",
@@ -35,6 +35,7 @@
     "echarts": "6.1.0",
     "highlight.js": "11.13.0",
     "image-size": "2.4.0",
+    "isomorphic-git": "1.46.0",
     "jsxp": "1.4.0",
     "lodash": "4.18.1",
     "marked": "18.4.5",
@@ -55,7 +56,16 @@
   "files": [
     "lib/**/*",
     "dist/**/*",
-    "public/**/*",
+    "public/*.*",
+    "public/web/**/*",
+    "public/apps/md/**/*",
+    "public/apps/medal/**/*",
+    "public/apps/geng/*.*",
+    "public/apps/geng/question/[0-9].png",
+    "public/apps/geng/question/1[0-9].png",
+    "public/apps/geng/question/2[0-3].png",
+    "public/apps/luck/*.*",
+    "public/apps/luck/luckySignName/**/*",
     "config/default_config/*.yaml",
     "docs/player.md",
     "docs/admin.md",
@@ -98,5 +108,5 @@
   "peerDependencies": {
     "alemonjs": "^2.1.145"
   },
-  "gitHead": "199d81b524c3b699008640dc86848bf221643f76"
+  "gitHead": "ff4ceea478a604a641302e808ec77ed187dfca26"
 }

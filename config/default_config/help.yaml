@@ -3,11 +3,15 @@ default: # 默认配置，会随着版本更新覆盖，请不要更改
     desc: ''
     list:
       - label: 今日运势
-        desc: 查看每日运势
+        desc: 也可发送「运气」
+      - label: 运势财富榜
+        desc: 按群内碎片数排名
+      - label: 刷新运势
+        desc: 仅主人可重置今日状态
       - label: 逆天改命
         desc: 消耗7个碎片改命一次
       - label: 历史运势
-        desc: 查看近七天运势趋势
+        desc: 查看最近七次抽签趋势
       - label: 祝福@群友
         desc: 帮群友逆天改命
       - label: 诅咒@群友
@@ -17,7 +21,9 @@ default: # 默认配置，会随着版本更新覆盖，请不要更改
     desc: ''
     list:
       - label: 看图识梗
-        desc: 发起看图识梗竞答
+        desc: 点击或回复从 0 开始的序号
+      - label: 结束
+        desc: 停止本群当前竞答
       - label: 懂王排行
         desc: 群排行榜
       - label: 识梗难度设置
@@ -27,19 +33,25 @@ default: # 默认配置，会随着版本更新覆盖，请不要更改
     desc: ''
     list:
       - label: 娶群友
-        desc: 随机娶个单身群友
+        desc: 也可发送「嫁群友」
       - label: 强娶
-        desc: 强行娶个单身群友
+        desc: 强娶或强嫁并 @群友
       - label: 抢群友
         desc: 抢别人的对象
       - label: 我对象呢
         desc: 看看自己对象
       - label: 闹离婚
-        desc: 和群友离婚
+        desc: 查看离婚协议
+      - label: 确认离婚
+        desc: 解除关系并清空亲密值
       - label: 亲密排行
         desc: 亲密值排行榜
       - label: 老婆亲亲
+        desc: 老婆也可替换为老公
+      - label: 老婆羞羞 / 老婆买买
         desc: 提升亲密值
+      - label: 老婆做饭 / 老婆打你
+        desc: 分别减少或清空亲密值
 
   # - title: '合成头像'
   #   desc: ''

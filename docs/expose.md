@@ -59,7 +59,7 @@ if (result.ok) {
 
 ## 接入注意事项
 
-- `start_meme` 返回的 `answerIndex` 是给调用方使用的正确答案索引。向玩家展示图片和从 0 开始的选项，不要提前展示答案。`imageUrl` 相对插件的 `public/` 目录，`difficulty` 是选项数的字符串。
+- `start_meme` 返回的 `answerIndex` 是给调用方使用的正确答案索引。向玩家展示图片和从 0 开始的选项，不要提前展示答案。`imageUrl` 是相对插件 `public/` 目录的本地路径。受管素材可能包含 `../`，调用方应将返回值与本地 public 目录解析为文件路径，并限定在插件 public 或奶酪受管素材目录内，不要直接拼接公网地址，`difficulty` 是选项数的字符串。
 - `start_divorce` 只生成协议。`confirm_divorce` 不校验是否刚刚调用过前者，调用方需要自己管理确认流程。
 - `update_setting` 接受可选的 `parent`。主题和 AI 都有 `model`，请分别指定 `theme` 和 `ai`。省略分组时按第一个同名字段匹配。
 - 设置读取和写入是不同权限场景。不要把私密字段的原始入参写进日志或聊天回复。
