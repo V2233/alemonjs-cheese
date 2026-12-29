@@ -22,6 +22,7 @@ import {
   setDifficulty,
   submitAnswer,
   questionTs,
+  questionPoints,
   questionDegree,
   qsDegree,
   isInGame,
@@ -88,7 +89,16 @@ export default async () => {
       const current = () => currentRound(guild) === round && groupData().status === 'questioning';
       // 合并图失败时仍可用原题图和文字选项继续作答。
       const image = merged
-        ? await Pictures('memeQs', { data: { url: QsPic, choices: mixedAns, tip } }).catch(() => null)
+        ? await Pictures('memeQs', {
+            data: {
+              url: QsPic,
+              choices: mixedAns,
+              tip,
+              seconds: group.cd,
+              level: qsDegree(group.degree),
+              points: questionPoints(group.degree),
+            },
+          }).catch(() => null)
         : null;
       if (!current()) return;
       await sendCard({
@@ -216,6 +226,12 @@ export default async () => {
             ? Pictures('memeQs', {
                 data: {
                   avatar: event.current.UserAvatar || '',
+                  name: event.current.UserName || event.current.UserId,
+                  correct: result.correct,
+                  answer: `【${result.answer}】${result.item.title}`,
+                  score: result.score,
+                  points: result.points,
+                  interval: cfg.interval,
                   url: await answerImage(result.item.pic, result.item.id),
                   tip,
                 },

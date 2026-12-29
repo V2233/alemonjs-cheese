@@ -1,3 +1,4 @@
+import Couple from '@src/features/marry/cards/couple';
 import MaterialCard from '@src/features/materials/cards/status';
 import { EmoList, MakeEmo } from '@src/features/uni_emotions/cards/emotion';
 import Help from '@src/features/help/cards/help';
@@ -16,6 +17,7 @@ import { renderCard } from './browser';
 import React from 'react';
 
 const components = {
+  couple: Couple,
   materials: MaterialCard,
   help: Help,
   setting: Setting,

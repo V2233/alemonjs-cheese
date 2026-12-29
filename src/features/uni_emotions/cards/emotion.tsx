@@ -1,19 +1,10 @@
 import css_emotion from '@src/shared/styles/emotion/emotion.css';
 import css_output from '@src/shared/styles/main.css';
 import type { IEmoDetail } from '@src/features/uni_emotions/types';
-import Cfg from '@src/app/config';
+import { CardPage, Section } from '@src/shared/components/CardPage';
 import React from 'react';
 
-import {
-  Template,
-  HeaderBox,
-  Container,
-  DataBox,
-  TabLable,
-  PageLable,
-  Item,
-} from '@src/shared/components/common';
-
+import { Template } from '@src/shared/components/common';
 type ListProps = {
   data: {
     list: IEmoDetail[];
@@ -54,41 +45,28 @@ export function MakeEmo({ data, theme }: EmoProps) {
   );
 }
 
-export function EmoList({ data, theme }: ListProps) {
-  const themeCfg = Cfg.getConfig('theme');
+export function EmoList({ data }: ListProps) {
   return (
-    <Template styleSheet={[css_output]} theme={theme}>
-      <Container>
-        <HeaderBox title="万能头像表情" description="@群友可合成群友头像" />
-        <DataBox>
-          <TabLable text="点击序号预览，或发送【合成头像+序号】" />
-          <div className="list">
-            <Item
-              classname="item"
-              style={{ alignItems: 'start', flexWrap: 'wrap', justifyContent: 'space-around' }}
-            >
-              {data.list.map((pic) => (
-                <div
-                  className="m-1 h-auto rounded border-2 w-20"
-                  key={pic.id}
-                  style={{
-                    borderColor: '#' + themeCfg.mask_color,
-                    backgroundSize: 'auto 100%',
-                    flexShrink: 0,
-                  }}
-                >
-                  <div
-                    className="w-full h-4 flex justify-center items-center text-xs"
-                    style={{ background: '#' + themeCfg.mask_color }}
-                  >{`ID:${pic.id}`}</div>
-                  <img className="w-full h-auto" src={pic.url} />
-                </div>
-              ))}
-            </Item>
-          </div>
-          <PageLable text={`当前第 ${data.pageNo + 1} 页`} />
-        </DataBox>
-      </Container>
-    </Template>
+    <CardPage title="头像合成" scene="tools" meta="点序号预览，或发送「合成头像0」" footer="合成时可 @群友">
+      <Section title="背景素材" extra={'第 ' + (data.pageNo + 1) + ' 页'}>
+        <div className="cc-grid" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
+          {data.list.map((pic) => (
+            <div key={pic.id} className="cc-tile cc-center" style={{ padding: 10 }}>
+              <img
+                src={pic.url}
+                style={{
+                  width: '100%',
+                  aspectRatio: '1',
+                  objectFit: 'contain',
+                  display: 'block',
+                  marginBottom: 6,
+                }}
+              />
+              <span className="cc-pill">ID {pic.id}</span>
+            </div>
+          ))}
+        </div>
+      </Section>
+    </CardPage>
   );
 }

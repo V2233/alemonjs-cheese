@@ -160,6 +160,7 @@ export function Copyright({ text }: { text?: string }) {
 }
 
 interface ITemplate {
+  hideBackground?: boolean;
   styleSheet: Array<string>;
   children: React.ReactNode;
   theme?: string;
@@ -189,7 +190,7 @@ export function Template(data: ITemplate): React.JSX.Element {
           ...data.bodyStyle,
         }}
       >
-        {cfg.model === 'custom' && (
+        {!data.hideBackground && cfg.model === 'custom' && (
           <img className="w-full h-full absolute" src={cfg.bgurl} style={{ zIndex: '-10' }} />
         )}
         {data.children}

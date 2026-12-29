@@ -14,6 +14,9 @@ export interface RankPageResult {
   currentPage: number;
   /** 总页数 */
   pageSum: number;
+  mine?: IMarriageDisplay;
+  myRank: number;
+  playerSum: number;
 }
 
 /**
@@ -81,5 +84,8 @@ export function getRankPage(
     rowIndexInPage,
     currentPage: realPage,
     pageSum,
+    mine: display[myGlobalIndex],
+    myRank: myGlobalIndex + 1,
+    playerSum: display.length,
   };
 }

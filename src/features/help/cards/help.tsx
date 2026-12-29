@@ -1,66 +1,57 @@
-import css_output from '@src/shared/styles/main.css';
-import Cfg from '@src/app/config';
+import { MaterialHelp } from '@src/features/materials/cards/help';
 import React from 'react';
-
-import { Template, HeaderBox, Container, DataBox, TabLable, Item } from '@src/shared/components/common';
-
-interface IData {
+import { CardPage, Section } from '@src/shared/components/CardPage';
+import { pluginInfo } from '@src/package';
+import { join } from 'node:path';
+interface Menu {
   title: string;
   desc: string;
-  list: any[];
+  list: { title: string; desc?: string; list: { label: string; desc: string }[] }[];
+  materials?: boolean;
   width?: string;
   logo?: string;
   logo_img?: string;
 }
-
-type Props = {
-  data: IData;
-  theme?: string;
-};
-/**
- * @param param0
- * @returns
- */
-export default function App({ data, theme }: Props) {
-  const themeCfg = Cfg.getConfig('theme');
-
+export default function Help({ data: d }: { data: Menu; theme?: string }) {
+  const dedicated = d.materials && !d.list.length;
+  const builtin = d.logo_img === join(pluginInfo.PUBLIC_PATH, 'cheese.png');
   return (
-    <Template styleSheet={[css_output]} theme={theme} bodyStyle={{ width: data.width }}>
-      <Container copyright={data.logo}>
-        <HeaderBox title={data.title} description={data.desc}>
-          <img
-            className="header_logo"
-            src={data.logo_img || undefined}
-            style={{
-              position: 'absolute',
-              bottom: '-20px',
-              right: '20px',
-              width: '100px',
-            }}
-          />
-        </HeaderBox>
-        {data.list.map((cfg) => (
-          <DataBox key={cfg.title}>
-            <TabLable text={cfg.title} />
-            <div className="list">
-              {cfg.list.map((prop) => (
-                <Item
-                  classname="itemOne"
-                  key={prop.label}
-                  style={{ width: '230px', borderRadius: '6px', margin: '0 10px 10px 10px' }}
-                >
-                  <div className="ml-1 font-semibold" style={{ color: '#' + themeCfg.mask_color }}>
-                    {prop.label}
-                  </div>
-                  <div className="ml-1" style={{ color: 'gray' }}>
-                    {prop.desc}
-                  </div>
-                </Item>
-              ))}
-            </div>
-          </DataBox>
-        ))}
-      </Container>
-    </Template>
+    <CardPage
+      scene={dedicated ? 'mint' : 'menu'}
+      title={d.title}
+      meta={dedicated ? '查看素材状态，按需管理素材包' : builtin ? '选一个玩法，今天也一起玩吧' : d.desc}
+      logo={builtin ? undefined : d.logo_img}
+      width={d.width}
+      footer={d.logo || '发送指令或点击下方按钮'}
+    >
+      {d.list.map((group, i) => (
+        <Section
+          title={group.title}
+          extra={group.desc || String(group.list.length).padStart(2, '0') + ' 项'}
+          key={i}
+        >
+          <div className="cc-grid">
+            {group.list.map((p, j) => (
+              <div
+                className="cc-tile"
+                key={j}
+                style={{
+                  gridColumn: group.list.length % 2 && j === group.list.length - 1 ? '1/-1' : undefined,
+                }}
+              >
+                <b>
+                  <span className="cc-accent" style={{ marginRight: 6 }}>
+                    ·
+                  </span>
+                  {p.label}
+                </b>
+                <small>{p.desc}</small>
+              </div>
+            ))}
+          </div>
+        </Section>
+      ))}
+      {d.materials && <MaterialHelp />}
+    </CardPage>
   );
 }

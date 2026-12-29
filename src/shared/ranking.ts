@@ -16,6 +16,8 @@ export function rankPage<T extends { playerId: string }>(
       currentPage,
       sliceNum,
       playerSum: rows.length,
+      mine: rows[index],
+      myRank: index + 1,
     },
   } as const;
 }

@@ -1,42 +1,24 @@
-import css_output from '@src/shared/styles/main.css';
-import { getTime } from '@src/shared/utils/index';
 import React from 'react';
-
-import { Container, HeaderBox, Item, TabLable, Template } from '@src/shared/components/common';
-
-interface IData {
-  title?: string;
-  description?: string;
-  html: string;
-  avatar?: string;
-  style?: React.CSSProperties;
-}
-
+import { getTime } from '@src/shared/utils/index';
+import { CardPage } from './CardPage';
 type Props = {
-  data: IData;
+  data: { title?: string; description?: string; html: string; avatar?: string; style?: React.CSSProperties };
   theme?: string;
 };
-
-/**
- * @param param0
- * @returns
- */
-export default function App({ data, theme }: Props) {
-  const currentTime = getTime();
-
+export default function HtmlCard({ data }: Props) {
   return (
-    <Template theme={theme} styleSheet={[css_output]}>
-      <Container>
-        <HeaderBox title={data.title || 'HTML'} description={data.description} />
-        <div className="data_box">
-          <TabLable text={currentTime} />
-          <div className="list">
-            <Item classname="itemOne" style={{ width: 'calc(100% - 10px)', ...data.style }}>
-              <div dangerouslySetInnerHTML={{ __html: data.html }} />
-            </Item>
-          </div>
-        </div>
-      </Container>
-    </Template>
+    <CardPage
+      scene="tools"
+      logo={data.avatar}
+      title={data.title || 'HTML'}
+      meta={data.description || getTime(new Date(), 'YYYY.MM.DD HH:mm')}
+      footer="奶酪图表"
+    >
+      <div
+        className="cc-panel cc-document"
+        style={{ background: '#fff', color: '#21324b', ...data.style }}
+        dangerouslySetInnerHTML={{ __html: data.html }}
+      />
+    </CardPage>
   );
 }

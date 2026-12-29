@@ -1,8 +1,6 @@
-import css_output from '@src/shared/styles/main.css';
 import { getTime } from '@src/shared/utils/index';
 import React from 'react';
-
-import { Template, HeaderBox, Container, DataBox, TabLable, Item } from '@src/shared/components/common';
+import { CardPage } from './CardPage';
 
 interface IData {
   url: string;
@@ -16,27 +14,15 @@ type Props = {
   theme?: string;
 };
 
-/**
- * 二维码生成
- * @param param0
- * @returns
- */
-export default function App({ data, theme }: Props) {
-  const currentTime = getTime();
-
+export default function QRCode({ data }: Props) {
   return (
-    <Template styleSheet={[css_output]} theme={theme}>
-      <Container>
-        <HeaderBox title={data.title} description={data.desc} avatar={data.avatar} />
-        <DataBox>
-          <TabLable text={currentTime} />
-          <div className="list">
-            <Item classname="itemOne">
-              <img className="w-auto rounded-s" src={data.url} />
-            </Item>
-          </div>
-        </DataBox>
-      </Container>
-    </Template>
+    <CardPage scene="tools" title={data.title} meta={data.desc} logo={data.avatar} footer={getTime()}>
+      <div className="cc-panel cc-center" style={{ background: '#fff', padding: 26 }}>
+        <img
+          src={data.url}
+          style={{ maxWidth: '100%', display: 'block', margin: 'auto', imageRendering: 'pixelated' }}
+        />
+      </div>
+    </CardPage>
   );
 }

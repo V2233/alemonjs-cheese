@@ -122,6 +122,11 @@ test('奶酪插件隔离回归', async (t) => {
       ).data;
       assert.equal(page.currentPage, 2);
       assert.equal(page.currentUserId, 0);
+      assert.equal(page.myRank, 26);
+      const first = rankPage([{ playerId: 'a' }, { playerId: 'b' }], 'b', 1, 1).data;
+      assert.equal(first.currentUserId, -1);
+      assert.equal(first.myRank, 2);
+      assert.equal(first.mine.playerId, 'b');
     });
     await t.test('未授权调用者不能发起抽签', async () => {
       const result = await app.invoke(
@@ -397,6 +402,43 @@ test('奶酪插件隔离回归', async (t) => {
         assert.ok(html.includes('data:image/svg+xml;base64,'));
         const { Pictures } = await import('../lib/infrastructure/render/index.js');
         const { default: sharp } = await import('sharp');
+        const { Component } = await import('jsxp');
+        const { createElement } = await import('react');
+        const { default: History } = await import('../lib/features/luck/cards/luck_history.js');
+        const { default: Question } = await import('../lib/features/meme/cards/meme_qs.js');
+        const { fortuneList, lots } = await import('../lib/features/luck/rules.js');
+        for (const lot of lots) {
+          const charm = await readFile(
+            new URL('../public/apps/luck/luckySignName/' + lot.luckyCharm + '.png', import.meta.url)
+          );
+          assert.equal((await sharp(charm).metadata()).format, 'png');
+        }
+        const compile = (Card, data) =>
+          new Component().compile({ component: createElement(Card, { data }) }, 'local');
+        const history = await compile(History, {
+          playerData: [
+            { id: 999, ts: 1 },
+            { id: 0, ts: Date.now() },
+          ],
+          fortuneList,
+        });
+        assert.ok(!history.includes('NaN') && history.includes('最近 1 次抽签'));
+        const theme = cfg.getConfig('theme');
+        const before = theme.header_visible;
+        try {
+          theme.header_visible = false;
+          const compact = await compile(Question, {
+            choices: [{ title: '选项' }],
+            tip: '回复序号',
+            level: '简单',
+            points: 1,
+            seconds: 20,
+            url: 'test.png',
+          });
+          assert.ok(compact.includes('限时 20 秒') && !compact.includes('class="cc-cover"'));
+        } finally {
+          theme.header_visible = before;
+        }
         const image = await Pictures('help', {
           data: { title: '奶酪帮助', desc: 'Cheese Menu', list: cfg.getConfig('help').default },
         });
@@ -420,6 +462,29 @@ test('奶酪插件隔离回归', async (t) => {
             members[id] = { username: '排名测试' + i, avatar };
             meme.savePlayer('group-1', id, 100 + i);
           }
+          for (const cmd of ['奶酪帮助', '奶酪帮助 工具', '奶酪帮助 素材']) {
+            const guest = event(cmd);
+            guest.UserId = 'guest';
+            guest.IsMaster = false;
+            const res = await app.dispatch(guest);
+            assert.deepEqual(res.errors, []);
+            assert.ok(res.messages.some((m) => m.nodes.some((n) => n.type === 'Image')));
+            const commands = res.messages.flatMap((m) => m.commands);
+            assert.ok(commands.includes('/奶酪素材'));
+            if (cmd !== '奶酪帮助 素材') assert.ok(commands.includes('奶酪帮助 素材'));
+          }
+          const homeHelp = await reply('奶酪帮助');
+          assert.ok(homeHelp.commands.includes('奶酪帮助 素材'));
+          const materialHelp = await reply(homeHelp.commands.find((c) => c === '奶酪帮助 素材'));
+          assert.ok(materialHelp.types.includes('Image'));
+          assert.ok(materialHelp.commands.includes('奶酪帮助'));
+          assert.ok(materialHelp.commands.includes('/奶酪素材'));
+          const statusCard = await reply(materialHelp.commands.find((c) => c === '/奶酪素材'));
+          assert.ok(statusCard.commands.includes('/奶酪卸载素材 运势'));
+          assert.ok(statusCard.commands.includes('/奶酪清理缓存'));
+          const missingCard = await reply(materialHelp.commands.find((c) => c === '/奶酪缺失素材'));
+          assert.ok(missingCard.commands.includes('/奶酪修复素材 识梗'));
+          assert.ok(missingCard.commands.includes('/奶酪素材'));
           const pageOne = await reply('懂王排行1');
           assert.ok(pageOne.commands.includes('懂王排行2'));
           const pageTwo = await reply(pageOne.commands.find((c) => c === '懂王排行2'));
@@ -446,11 +511,13 @@ test('奶酪插件隔离回归', async (t) => {
             ['奶酪帮助 运势', '历史运势'],
             ['奶酪帮助 群友', '亲密排行'],
             ['奶酪帮助 工具', '奶酪设置'],
+            ['奶酪帮助 工具', '奶酪帮助 素材'],
             ['我的帮助', '奶酪帮助'],
             ['奶酪设置', '奶酪帮助'],
             ['历史运势', '今日运势'],
             ['懂王排行', '看图识梗'],
             ['亲密排行', '我对象呢'],
+            ['我对象呢', '亲密排行'],
             ['运势财富榜', '历史运势'],
             ['#md', 'mm'],
             ['/运气', '历史运势'],
@@ -506,8 +573,33 @@ test('奶酪插件隔离回归', async (t) => {
         const merged = await reply('看图识梗');
         assert.ok(merged.types.includes('Image'));
         assert.equal(merged.commands.filter((c) => c.startsWith('/奶酪答题')).length, 4);
-        await reply('结束');
-        cfg.setConfig(false, ['merge_img'], 'meme');
+        try {
+          globalThis.fetch = async () => new Response(logo, { headers: { 'content-type': 'image/png' } });
+          for (const [level, count] of [
+            ['简单', 4],
+            ['一般', 6],
+            ['困难', 8],
+            ['地狱', 12],
+          ]) {
+            await reply('识梗难度设置' + level);
+            const question = await reply('看图识梗');
+            const keys = question.commands.filter((c) => c.startsWith('/奶酪答题'));
+            assert.equal(keys.length, count);
+            assert.ok(question.types.includes('Image'));
+            const index = meme.getGroup('group-1').ans;
+            const result = await reply(keys[count === 6 ? (index + 1) % count : index]);
+            assert.ok(result.types.includes('Image'));
+            assert.ok(result.commands.includes('懂王排行'));
+            const end = result.commands.find((c) => c.startsWith('/奶酪结束'));
+            assert.ok(end);
+            await reply(end);
+            assert.equal(meme.getGroup('group-1').status, 'idle');
+          }
+        } finally {
+          globalThis.fetch = originalFetch;
+          cfg.setConfig(false, ['merge_img'], 'meme');
+          await call('set_meme_degree', { degree: '简单' });
+        }
       });
     await t.test('同进程卸载后再次挂载，恢复三库与配置', async () => {
       await call('start_meme');

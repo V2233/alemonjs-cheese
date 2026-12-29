@@ -59,7 +59,7 @@ flowchart LR
 
 ## 新增图片和按钮
 
-在 `src/features/<功能>/cards` 编写 React 组件，复用 `src/shared/components/common.tsx` 的页面和主题。排行榜使用 `RankHeader` 显示页码。组件注册在 `src/infrastructure/render/index.tsx`。响应层调用 `sendCard`，将渲染任务和操作一起交给发送层。
+在 `src/features/<功能>/cards` 编写 React 组件，用 `CardPage` 的 `scene` 选择配色和插画，正文按需使用 `Section`、`Avatar`、`Metrics`。排行榜使用 `Leaderboard`，在分页前计算全榜名次 `myRank` 和本人记录 `mine`，页内索引 `currentUserId` 仅用于高亮。组件注册在 `src/infrastructure/render/index.tsx`。响应层调用 `sendCard`，将渲染任务和操作一起交给发送层。
 
 ```ts
 await sendCard({

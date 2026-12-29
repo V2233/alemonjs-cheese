@@ -132,6 +132,16 @@ export default async () => {
     if (/^(\/|#)?(今日运势|运气|祝福|诅咒|逆天改命)$/.test(event.current.MessageText)) {
       let luckList = fortuneList;
 
+      const last = user.list.at(-1);
+      if (
+        last &&
+        !fortuneList[last.id] &&
+        (user.isTested || /逆天改命/.test(event.current.MessageText)) &&
+        !/祝福|诅咒/.test(event.current.MessageText)
+      ) {
+        await sendAtText('最近一次签号已失效，请联系机器人主人检查运势数据。', { buttons: [overview] });
+        return;
+      }
       // 逆天改命
       if (/逆天改命/.test(event.current.MessageText)) {
         if (!user.list.length) {
@@ -259,6 +269,8 @@ export default async () => {
 
       const data = {
         ...fortuneData,
+        name: (atUser || event.current).UserName || strUser,
+        debris: user.debris,
         luckData: luckyData,
         tip: `${mixText}当前剩余：${user.debris} 个命运碎片`,
       };
@@ -288,8 +300,13 @@ export default async () => {
         return;
       }
 
-      const hisStars = user.list.reduce((acc, item) => acc + (fortuneList[item.id]?.stars || 0), 0);
-      const starCount = Math.round(hisStars / user.list.length);
+      const records = user.list.filter(({ id }) => fortuneList[id]).slice(-7);
+      if (!records.length) {
+        await sendAtText('暂无有效签运记录，请联系机器人主人检查运势数据。', { buttons: [overview] });
+        return;
+      }
+      const hisStars = records.reduce((acc, item) => acc + fortuneList[item.id].stars, 0);
+      const starCount = Math.round(hisStars / records.length);
       const starcolor = luckHandler.starsColor(starCount);
       const fortuneSummary = '平均等级：' + luckHandler.luckySummary(starCount, lots).fortuneSummary;
 
@@ -303,10 +320,17 @@ export default async () => {
       };
 
       await sendCard({
-        image: Pictures('luckHistory', { data: { ...fortuneData, playerData: user.list, fortuneList } }),
+        image: Pictures('luckHistory', {
+          data: {
+            ...fortuneData,
+            name: (atUser || event.current).UserName || strUser,
+            playerData: records,
+            fortuneList,
+          },
+        }),
         fallback: [
           fortuneSummary,
-          ...user.list.map((r) => luckHandler.luckyStar(fortuneList[r.id]?.stars ?? 0)),
+          ...records.map((r) => luckHandler.luckyStar(fortuneList[r.id].stars)),
         ].join('\n'),
         buttons: [overview],
       });

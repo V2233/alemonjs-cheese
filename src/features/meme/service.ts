@@ -117,13 +117,14 @@ export function startQuestion(id: string, onTimeout?: () => void) {
   return { round, group: next, mixedAns, imageUrl, QsPic };
 }
 
+export const questionPoints = (degree: number) => ({ 4: 1, 6: 2, 8: 3, 12: 4 })[degree] ?? 2;
 export function submitAnswer(id: string, userId: string, answer: number) {
   const degree = questionDegree(id);
   if (!degree) return null;
   const group = getGroup(id);
   if (!group || group.status !== 'questioning' || !Number.isInteger(answer) || answer < 0 || answer >= degree)
     return null;
-  const points = { 4: 1, 6: 2, 8: 3, 12: 4 }[degree] ?? 2;
+  const points = questionPoints(degree);
   const correct = group.ans === answer;
   const score = (getPlayer(id, userId)?.score ?? 0) + (correct ? points : 0);
   db.transaction(() => {
