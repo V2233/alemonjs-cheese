@@ -43,9 +43,12 @@ export function Leaderboard({ kind, page: p, pages }: Props) {
   const myRank = p.myRank ?? (mine ? start + p.currentUserId + 1 : 0);
   const total = p.playerSum ?? p.list.length;
   const podium = kind === 'meme' && !start && p.list.length >= 3;
+  const top = Math.max(1, ...p.list.map((r) => r.score));
+  const skip = podium ? 3 : 0;
   return (
     <CardPage
-      scene={kind === 'love' ? 'love' : 'rank'}
+      banner={kind !== 'meme'}
+      scene={kind === 'love' ? 'love' : kind === 'luck' ? 'sky' : 'rank'}
       title={title}
       meta={
         scope +
@@ -96,7 +99,10 @@ export function Leaderboard({ kind, page: p, pages }: Props) {
                     borderTop: '3px solid ' + medals[i],
                   }}
                 >
-                  <b className="cc-ellipsis">{names(row)}</b>
+                  <b className="cc-ellipsis">
+                    {p.currentUserId === i ? '我 · ' : ''}
+                    {names(row)}
+                  </b>
                   <div className="cc-score">
                     {value(row)} <small>{unit}</small>
                   </div>
@@ -107,44 +113,74 @@ export function Leaderboard({ kind, page: p, pages }: Props) {
           })}
         </div>
       )}
-      <Section
-        title={kind === 'love' ? '心动榜单' : kind === 'meme' ? '群内积分' : '碎片排行'}
-        extra={p.list.length ? `第 ${start + 1}–${start + p.list.length} 名` : ''}
-      >
-        {!p.list.length ? (
-          <div className="cc-panel cc-center">{empty}</div>
-        ) : (
-          <div className="cc-panel cc-list">
-            {p.list.map((row, i) => {
-              const n = start + i;
-              const own = p.currentUserId === i;
-              return (
-                <div key={i} className={'cc-row cc-line' + (own ? ' cc-own' : '')}>
-                  <b
-                    className="cc-bullet"
-                    style={n < 3 ? { color: 'white', background: medals[n] } : undefined}
-                  >
-                    {n + 1}
-                  </b>
-                  <Faces people={row.people} size={34} />
-                  <div className="cc-text">
-                    <b>{names(row)}</b>
-                    {row.stars && (
-                      <div className="cc-accent" style={{ fontSize: 13 }}>
-                        {row.stars}
-                      </div>
-                    )}
+      {(!podium || p.list.length > skip) && (
+        <Section
+          title={kind === 'love' ? '心动榜单' : kind === 'meme' ? '群内积分' : '碎片排行 · 本页对比'}
+          extra={p.list.length ? `第 ${start + skip + 1}–${start + p.list.length} 名` : ''}
+        >
+          {!p.list.length ? (
+            <div className="cc-panel cc-center">{empty}</div>
+          ) : (
+            <div className="cc-panel cc-list cc-ranking">
+              {p.list.slice(skip).map((row, index) => {
+                const i = index + skip;
+                const n = start + i;
+                const own = p.currentUserId === i;
+                return (
+                  <div key={i} className={'cc-row cc-line' + (own ? ' cc-own' : '')}>
+                    <b
+                      className="cc-bullet"
+                      style={n < 3 ? { color: 'white', background: medals[n] } : undefined}
+                    >
+                      {n + 1}
+                    </b>
+                    {kind !== 'love' && <Faces people={row.people} size={34} />}
+                    <div className="cc-text">
+                      {kind === 'love' ? (
+                        <div className="cc-pair">
+                          {row.people.map((person, j) => (
+                            <React.Fragment key={j}>
+                              {j === 1 && <span className="cc-accent">♥</span>}
+                              <span>
+                                <Avatar name={person.name} src={person.avatar} size={32} />
+                                <b style={{ fontSize: 14 }}>{person.name}</b>
+                              </span>
+                            </React.Fragment>
+                          ))}
+                        </div>
+                      ) : (
+                        <b>{names(row)}</b>
+                      )}
+                      {kind === 'luck' && (
+                        <div style={{ height: 5, background: 'var(--tint)', borderRadius: 6, marginTop: 5 }}>
+                          <div
+                            style={{
+                              height: '100%',
+                              borderRadius: 6,
+                              width: (row.score / top) * 100 + '%',
+                              background: 'linear-gradient(90deg,#6d74ee,#5edacd)',
+                            }}
+                          />
+                        </div>
+                      )}
+                      {row.stars && (
+                        <div className="cc-accent" style={{ fontSize: 13 }}>
+                          {row.stars}
+                        </div>
+                      )}
+                    </div>
+                    {own && <span className="cc-pill">{kind === 'love' ? '我们' : '我'}</span>}
+                    <b className="cc-score">
+                      {kind === 'luck' ? '◆ ' : ''}
+                      {value(row)} <small>{unit}</small>
+                    </b>
                   </div>
-                  {own && <span className="cc-pill">{kind === 'love' ? '我们' : '我'}</span>}
-                  <b className="cc-score">
-                    {value(row)} <small>{unit}</small>
-                  </b>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Section>
+                );
+              })}
+            </div>
+          )}
+        </Section>
+      )}
     </CardPage>
   );
 }

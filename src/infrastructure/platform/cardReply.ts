@@ -26,10 +26,17 @@ function buildReply(user: string, qq: boolean, text: string, options: Options, i
     for (const row of rows) format.addText('\n' + row.map(([, data]) => data).join(' | '));
     return format;
   }
-  const md = Format.createMarkdown().addMention(user).addNewline();
-  if (text) md.addText(text);
-  options.md?.(md);
-  format.addMarkdown(md);
+  if (image) {
+    // QQ 富媒体使用同一消息的图片、普通正文和原生键盘。
+    format.addImage(image);
+    if (text) format.addText(text);
+    if (options.md) markdownToPlain(format, options.md(Format.createMarkdown()).value.value, 0);
+  } else {
+    const md = Format.createMarkdown().addMention(user).addNewline();
+    if (text) md.addText(text);
+    options.md?.(md);
+    format.addMarkdown(md);
+  }
   if (rows.length) {
     const keyboard = Format.createButtonGroup();
     rows.forEach((row, index) => {
@@ -81,20 +88,20 @@ export async function deliverCard(card: Card, user: string, qq: boolean, send: (
     }
   }
   if (!active()) return;
-  // QQ 文件附件无法附带原生键盘，沿用先发附件再发 Markdown 的顺序。
-  if (qq && image?.length) {
-    const results = await send(Format.create().addImage(image));
-    if (rejected(results)) image = undefined;
-    else if (results?.some((r) => r.code !== ResultCode.Ok)) return results;
-    if (!active() || (image && !card.caption && !card.md && !card.buttons?.length)) return results;
+  const hasImage = !!image?.length;
+  const text = hasImage ? (card.caption ?? '') : card.fallback;
+  const results = await send(buildReply(user, qq, text, card, hasImage ? image : undefined));
+  // 只有明确未投递才降级，超时或不明回执不重发。
+  if (!active() || !rejected(results)) return results;
+  if (qq && hasImage) {
+    if (results[0].media?.reason === 'MESSAGE_COMBINATION_UNSUPPORTED') {
+      // 平台明确拒绝组合时仍保留原图，操作改为文字提示。
+      return send(buildReply(user, false, text, card, image));
+    }
+    const retry = await send(buildReply(user, true, card.fallback, card));
+    if (!active() || !rejected(retry)) return retry;
   }
-  const text = image?.length ? (card.caption ?? '') : card.fallback;
-  const format = buildReply(user, qq, text, card, image?.length ? image : undefined);
-  const results = await send(format);
-  // 只有明确未投递才改用纯文本，超时或回执不明时不重发。
-  if (active() && rejected(results) && (qq || image?.length)) {
-    return send(buildReply(user, false, qq ? text : card.fallback, card));
-  }
+  if (qq || hasImage) return send(buildReply(user, false, card.fallback, card));
   return results;
 }
 export const sendAtText = (text: string, options?: Options) => sendCard({ fallback: text, ...options });

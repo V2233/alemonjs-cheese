@@ -1,5 +1,5 @@
 import { answerImage } from '@src/infrastructure/materials/cache';
-import { rankPage, rankText } from '@src/shared/ranking';
+import { chatRankSize, rankPage, rankText } from '@src/shared/ranking';
 import { useErrorContext, useErrorHandler } from '@src/infrastructure/platform/error';
 /**
  * 看图识梗（SQLite 版）
@@ -137,7 +137,7 @@ export default async () => {
       }));
 
       const requested = Number(event.current.MessageText.match(/懂王排行\s*(\d+)/)?.[1] ?? 0);
-      const result = rankPage(rankList, event.current.UserId, requested);
+      const result = rankPage(rankList, event.current.UserId, requested, chatRankSize);
       if ('error' in result) {
         await sendAtText(result.error);
         return;

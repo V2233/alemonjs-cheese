@@ -238,7 +238,24 @@ test('奶酪插件隔离回归', async (t) => {
         [true, false]
       );
       assert.match(inspectMessage(sent[1]).text, /运势文本/);
-      await run(true, {}, ok, rejected);
+      await run(true, { caption: '题目说明' });
+      assert.equal(sent.length, 1);
+      assert.deepEqual(
+        sent[0].map((n) => n.type),
+        ['Image', 'Text', 'BT.group']
+      );
+      await run(
+        true,
+        {},
+        {
+          code: -1,
+          media: { stage: 'send', reason: 'MESSAGE_COMBINATION_UNSUPPORTED', rejectedBeforeDelivery: true },
+        }
+      );
+      assert.equal(sent.length, 2);
+      assert.ok(sent[1].some((n) => n.type === 'Image'));
+      assert.match(inspectMessage(sent[1]).text, /历史运势/);
+      await run(true, {}, rejected, rejected);
       assert.equal(sent.length, 3);
       assert.match(inspectMessage(sent[2]).text, /历史运势/);
       await run(true, {}, { code: -1, message: 'timeout' });
@@ -255,11 +272,65 @@ test('奶酪插件隔离回归', async (t) => {
       assert.equal(sent.length, 1);
       assert.match(inspectMessage(sent[0]).text, /运势文本[\s\S]*历史运势/);
     });
+    await t.test('QQ 群聊和私聊适配器在同一个富媒体请求中提交图片、说明和键盘', async () => {
+      const { deliverCard } = await import('../lib/infrastructure/platform/cardReply.js');
+      const adapter = await import(new URL('./sends.js', import.meta.resolve('@alemonjs/qq-bot')).href);
+      const image = await readFile(new URL('../public/cheese.png', import.meta.url));
+      for (const route of [adapter.GROUP_AT_MESSAGE_CREATE, adapter.C2C_MESSAGE_CREATE]) {
+        const bodies = [];
+        const upload = async () => ({ file_info: 'mock-image' });
+        const post = async (_, body) => {
+          bodies.push(body);
+          return { id: 'mock-message' };
+        };
+        const client = {
+          postRichMediaByGroup: upload,
+          postRichMediaByUser: upload,
+          groupOpenMessages: post,
+          usersOpenMessages: post,
+        };
+        const e = { UserId: 'alice', ChannelId: 'group-1', MessageId: 'source' };
+        await deliverCard(
+          {
+            image,
+            caption: '【0】题目选项',
+            fallback: '回退',
+            buttons: [
+              [
+                ['0', '/奶酪答题 0 @abc'],
+                ['结束', '/奶酪结束 @abc'],
+              ],
+            ],
+          },
+          'alice',
+          true,
+          (format) => route(client, e, format.value, { replyId: e.MessageId })
+        );
+        assert.equal(bodies.length, 1);
+        const [body] = bodies;
+        assert.equal(body.msg_type, 7);
+        assert.equal(body.msg_id, 'source');
+        assert.equal(body.media.file_info, 'mock-image');
+        assert.match(body.content, /题目选项/);
+        assert.deepEqual(
+          body.keyboard.content.rows[0].buttons.map((b) => b.action.data),
+          ['/奶酪答题 0 @abc', '/奶酪结束 @abc']
+        );
+      }
+    });
     async function reply(text) {
       const result = await app.dispatch(event(text));
       assert.deepEqual(result.errors, []);
       const commands = result.messages.flatMap((m) => m.commands);
       const types = result.messages.flatMap((m) => m.nodes.map((n) => n.type));
+      for (const message of result.messages) {
+        if (message.nodes.some((n) => n.type === 'Image') && commands.length) {
+          assert.ok(
+            message.nodes.some((n) => n.type === 'BT.group'),
+            text + ' 图片与按钮被拆分'
+          );
+        }
+      }
       return { commands, types, text: result.messages.map((m) => m.text).join('') };
     }
     await t.test('素材管理校验主人，清理和卸载使用一次性确认，取消不生效', async () => {
@@ -440,10 +511,15 @@ test('奶酪插件隔离回归', async (t) => {
           theme.header_visible = before;
         }
         const image = await Pictures('help', {
-          data: { title: '奶酪帮助', desc: 'Cheese Menu', list: cfg.getConfig('help').default },
+          data: {
+            title: '奶酪帮助',
+            desc: 'Cheese Menu',
+            overview: true,
+            list: cfg.getConfig('help').default,
+          },
         });
         const meta = await sharp(image).metadata();
-        assert.ok(meta.width >= 500 && meta.height > 100);
+        assert.ok(meta.width >= 500 && meta.height > 100 && meta.height < meta.width * 1.8);
         console.log('help', meta.width, meta.height, image.length);
         const result = await app.dispatch(event('今日运势'));
         assert.deepEqual(result.errors, []);
@@ -471,13 +547,16 @@ test('奶酪插件隔离回归', async (t) => {
             assert.ok(res.messages.some((m) => m.nodes.some((n) => n.type === 'Image')));
             const commands = res.messages.flatMap((m) => m.commands);
             assert.ok(commands.includes('/奶酪素材'));
-            if (cmd !== '奶酪帮助 素材') assert.ok(commands.includes('奶酪帮助 素材'));
+            if (cmd !== '奶酪帮助 素材') assert.ok(commands.includes('/奶酪帮助 素材'));
           }
           const homeHelp = await reply('奶酪帮助');
-          assert.ok(homeHelp.commands.includes('奶酪帮助 素材'));
-          const materialHelp = await reply(homeHelp.commands.find((c) => c === '奶酪帮助 素材'));
+          assert.deepEqual(
+            homeHelp.commands.slice(0, 5),
+            ['运势', '识梗', '群友', '工具', '素材'].map((name) => '/奶酪帮助 ' + name)
+          );
+          const materialHelp = await reply(homeHelp.commands.find((c) => c === '/奶酪帮助 素材'));
           assert.ok(materialHelp.types.includes('Image'));
-          assert.ok(materialHelp.commands.includes('奶酪帮助'));
+          assert.ok(materialHelp.commands.includes('/奶酪帮助'));
           assert.ok(materialHelp.commands.includes('/奶酪素材'));
           const statusCard = await reply(materialHelp.commands.find((c) => c === '/奶酪素材'));
           assert.ok(statusCard.commands.includes('/奶酪卸载素材 运势'));
@@ -488,7 +567,19 @@ test('奶酪插件隔离回归', async (t) => {
           const pageOne = await reply('懂王排行1');
           assert.ok(pageOne.commands.includes('懂王排行2'));
           const pageTwo = await reply(pageOne.commands.find((c) => c === '懂王排行2'));
-          assert.ok(pageTwo.commands.includes('懂王排行1') && !pageTwo.commands.includes('懂王排行3'));
+          assert.ok(pageTwo.commands.includes('懂王排行1') && pageTwo.commands.includes('懂王排行3'));
+          const last = await reply('懂王排行4');
+          assert.ok(last.commands.includes('懂王排行3') && !last.commands.includes('懂王排行5'));
+          const settings = await reply('/奶酪设置');
+          const links = settings.commands.filter((c) => c.startsWith('/奶酪设置 '));
+          assert.deepEqual(
+            links,
+            ['主题1', '主题2', 'AI', '识梗', '流程图'].map((s) => '/奶酪设置 ' + s)
+          );
+          for (const link of links) {
+            const detail = await reply(link);
+            assert.ok(detail.types.includes('Image') && detail.commands.includes('/奶酪设置'), link);
+          }
           assert.ok(pageTwo.commands.includes('懂王排行'));
           const embedded = await reply('md 看图识梗 搜索图片 奶酪设置');
           assert.equal(embedded.types.filter((type) => type === 'Image').length, 1);
@@ -505,13 +596,13 @@ test('奶酪插件隔离回归', async (t) => {
           const actions = dm.messages.flatMap((m) => m.commands);
           assert.ok(actions.includes('md') && !actions.includes('看图识梗'));
           for (const [cmd, action] of [
-            ['奶酪帮助', '奶酪帮助 识梗'],
+            ['奶酪帮助', '/奶酪帮助 识梗'],
             ['/奶酪素材', '/奶酪安装素材 全部'],
-            ['奶酪帮助 识梗', '看图识梗'],
-            ['奶酪帮助 运势', '历史运势'],
-            ['奶酪帮助 群友', '亲密排行'],
-            ['奶酪帮助 工具', '奶酪设置'],
-            ['奶酪帮助 工具', '奶酪帮助 素材'],
+            ['/奶酪帮助 识梗', '看图识梗'],
+            ['/奶酪帮助 运势', '历史运势'],
+            ['/奶酪帮助 群友', '亲密排行'],
+            ['/奶酪帮助 工具', '奶酪设置'],
+            ['奶酪帮助 工具', '/奶酪帮助 素材'],
             ['我的帮助', '奶酪帮助'],
             ['奶酪设置', '奶酪帮助'],
             ['历史运势', '今日运势'],
@@ -528,6 +619,7 @@ test('奶酪插件隔离回归', async (t) => {
             const card = await reply(cmd);
             assert.ok(card.types.includes('Image'), cmd + ' ' + card.types.join(','));
             assert.ok(card.commands.includes(action), cmd);
+            if (cmd.startsWith('/奶酪帮助 ')) assert.ok(card.commands.includes('/奶酪帮助'));
           }
         } finally {
           ns.getGlobalEventStore = originalStore;

@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react';
 import Cfg from '@src/app/config';
 import { Template } from './common';
 import { Mascot, type Scene } from './Mascot';
+import { BannerArt } from './BannerArt';
 import css from '@src/shared/styles/cards.css';
 
 const themes: Record<Scene, [string, string, string, string, string]> = {
@@ -21,6 +22,7 @@ type PageProps = {
   footer?: string;
   width?: string;
   logo?: string;
+  banner?: boolean;
   styles?: string[];
   globalStyle?: ReactNode;
 };
@@ -32,6 +34,7 @@ export function CardPage({
   footer,
   width,
   logo,
+  banner,
   styles = [],
   globalStyle,
 }: PageProps) {
@@ -58,7 +61,17 @@ export function CardPage({
         {custom && cfg.bgurl && cfg.bgurl !== 'https://acg.yaohud.cn/dm/AI.php' && (
           <img className="cc-bg" src={cfg.bgurl} />
         )}
-        {cfg.header_visible && (
+        {cfg.header_visible && banner && (
+          <header className="cc-banner">
+            <BannerArt name={scene === 'sky' ? '运势' : scene === 'love' ? '群友' : '识梗'} />
+            <div style={{ position: 'relative' }}>
+              <b>CHEESE · {category}</b>
+              <h1>{title}</h1>
+              {meta && <div>{meta}</div>}
+            </div>
+          </header>
+        )}
+        {cfg.header_visible && !banner && (
           <header className="cc-cover">
             <div className="cc-brand">
               <i />

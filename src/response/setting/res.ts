@@ -1,3 +1,5 @@
+import { settingPages } from '@src/features/setting/pages';
+import type { Button } from '@src/infrastructure/platform/buttonLayout';
 import { updateSetting } from '@src/features/setting/service';
 import { useErrorContext } from '@src/infrastructure/platform/error';
 import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
@@ -18,23 +20,30 @@ export default async () => {
 
   await useErrorContext(async () => {
     const txt = event.current.MessageText.replace(/.*奶酪设置/, '');
-    const show = () => {
+    const pages = settingPages(Cfg.description);
+    const show = (page?: string) => {
       const data = Cfg.description;
+      const selected = settingPages(data).find((p) => p.name === page);
+      const links = pages.map<Button>((p) => [p.name, p.command]);
       return sendCard({
-        image: Pictures('setting', { data }),
+        image: Pictures('setting', { data, page }),
         buttons: [
+          links.slice(0, 3),
+          links.slice(3),
           [
-            ['查看设置', '奶酪设置'],
+            ['设置目录', '/奶酪设置'],
             ['奶酪帮助', '奶酪帮助'],
           ],
         ],
-        fallback: data
-          .flatMap((group) => group.value.map((prop) => prop.title + ' · ' + prop.desc))
-          .join('\n'),
+        fallback: (selected
+          ? selected.group.value.map((p) => p.title + ' · ' + p.desc)
+          : pages.map((p) => p.command)
+        ).join('\n'),
       });
     };
-    if (!txt) {
-      await show();
+    const requested = pages.find((p) => p.name === txt.trim());
+    if (!txt.trim() || requested) {
+      await show(requested?.name);
       next();
       return;
     }
@@ -56,6 +65,9 @@ export default async () => {
 
     await sleep(500);
 
-    await show();
+    await show(
+      pages.find((p) => p.group.value.some((v) => v.prop === field?.prop && p.group.key === field.group))
+        ?.name
+    );
   });
 };

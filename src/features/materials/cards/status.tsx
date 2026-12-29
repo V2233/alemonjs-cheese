@@ -1,3 +1,4 @@
+import { BannerArt } from '@src/shared/components/BannerArt';
 import React from 'react';
 import { Bar, CardPage, Metrics, Section } from '@src/shared/components/CardPage';
 import type { status } from '@src/infrastructure/materials/index';
@@ -21,7 +22,12 @@ export default function MaterialCard({
         {data.packs.map((p) => (
           <div className="cc-panel" key={p.title} style={{ marginBottom: 12 }}>
             <div className="cc-row">
-              <b style={{ fontSize: 20 }}>{p.title === '识梗' ? '看图识梗' : '运势动画'}</b>
+              <div className="cc-pack" style={{ background: p.title === '识梗' ? '#d26832' : '#516abb' }}>
+                <BannerArt name={p.title} />
+              </div>
+              <b className="cc-text" style={{ fontSize: 20 }}>
+                {p.title === '识梗' ? '看图识梗' : '运势动画'}
+              </b>
               <span className="cc-pill">{p.source}</span>
             </div>
             <div className="cc-row" style={{ marginTop: 16 }}>

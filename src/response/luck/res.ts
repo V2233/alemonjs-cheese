@@ -1,5 +1,5 @@
 import { pageButtons, type Button } from '@src/infrastructure/platform/buttonLayout';
-import { rankPage, rankText } from '@src/shared/ranking';
+import { chatRankSize, rankPage, rankText } from '@src/shared/ranking';
 /**
  * 今日运势改命版（SQLite 版）
  */
@@ -88,7 +88,7 @@ export default async () => {
       });
 
       const requested = Number(event.current.MessageText.match(/运势财富榜\s*(\d+)/)?.[1] ?? 0);
-      const result = rankPage(groupPlayers, event.current.UserId, requested);
+      const result = rankPage(groupPlayers, event.current.UserId, requested, chatRankSize);
       if ('error' in result) {
         await sendAtText(result.error);
         return;

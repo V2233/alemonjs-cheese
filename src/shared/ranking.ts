@@ -1,3 +1,4 @@
+export const chatRankSize = 8;
 export function rankPage<T extends { playerId: string }>(
   rows: T[],
   userId: string,

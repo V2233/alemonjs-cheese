@@ -24,17 +24,24 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
       : playing
         ? d.tip
         : '本轮结束';
-  const long = d.choices?.some((x) => Array.from(x.title).length > 16);
+  const dense = (d.choices?.length ?? 0) >= 8;
   return (
     <CardPage
+      banner={playing}
       scene={playing ? 'quiz' : d.correct ? 'rank' : 'quiz'}
       title={title}
       meta={meta}
       footer={playing ? '首个有效回答计分 · 序号从 0 开始' : '发送「结束」可停止竞答'}
     >
-      <div className="cc-panel cc-center" style={{ padding: 10 }}>
+      <div className="cc-panel cc-center cc-frame">
         <img
-          style={{ display: 'block', width: '100%', maxHeight: 430, objectFit: 'contain', borderRadius: 12 }}
+          style={{
+            display: 'block',
+            width: '100%',
+            maxHeight: playing ? (dense ? 265 : 340) : 285,
+            objectFit: 'contain',
+            borderRadius: 12,
+          }}
           src={d.url}
         />
         {!playing && d.answer && (
@@ -46,12 +53,16 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
       </div>
       {playing ? (
         <Section title="你认出这个梗了吗？" extra={d.choices.length + ' 选 1'}>
-          <div className="cc-grid" style={long ? { gridTemplateColumns: '1fr' } : {}}>
+          <div className="cc-grid" style={{ gap: dense ? 6 : 10 }}>
             {d.choices.map((choice, i) => (
               <div
-                className="cc-tile cc-row"
+                className="cc-tile cc-row cc-option"
                 key={i}
-                style={{ padding: '10px 12px', justifyContent: 'flex-start' }}
+                style={{
+                  padding: dense ? '7px 10px' : '10px 12px',
+                  gridColumn: Array.from(choice.title).length > 16 ? '1/-1' : undefined,
+                  justifyContent: 'flex-start',
+                }}
               >
                 <span className="cc-bullet">{i}</span>
                 <b>{choice.title}</b>
@@ -63,7 +74,10 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
           </div>
         </Section>
       ) : (
-        <div className="cc-panel cc-row" style={{ marginTop: 15 }}>
+        <div
+          className="cc-panel cc-row"
+          style={{ marginTop: 15, borderLeft: `6px solid ${d.correct ? '#14b883' : '#ff8057'}` }}
+        >
           <Avatar src={d.avatar} name={d.name || '我'} size={48} />
           {d.score != null ? (
             <>
@@ -73,7 +87,9 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
                   当前 {d.score} 分 · {d.interval} 秒后下一题
                 </div>
               </div>
-              <b className="cc-score">{d.correct ? '+' + d.points : '本轮未得分'}</b>
+              <b className="cc-score" style={{ fontSize: d.correct ? 34 : 18 }}>
+                {d.correct ? '+' + d.points : '本轮未得分'}
+              </b>
             </>
           ) : (
             <div style={{ whiteSpace: 'pre-wrap' }}>{d.tip}</div>

@@ -389,3 +389,109 @@ body#root {
 .cc-document .markdown-body p {
   margin-bottom: 12px;
 }
+.cc .cc-banner {
+  position: relative;
+  overflow: hidden;
+  margin: 18px 0 14px;
+  padding: 15px 19px;
+  color: white;
+  background: linear-gradient(110deg, #36478c 32%, #82b5fb);
+  border-radius: 20px;
+  font-size: 14px;
+}
+.cc-banner b {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  opacity: 0.88;
+}
+.cc-banner h1 {
+  font-size: 28px;
+  margin: 3px 0;
+}
+.quiz .cc-banner {
+  background: linear-gradient(110deg, #993c24 32%, #ffb557);
+}
+.love .cc-banner {
+  background: linear-gradient(110deg, #8d3159 32%, #ff98ac);
+}
+.cc-banner + .cc-section {
+  margin-top: 0;
+}
+.cc-scroll {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 24px, #be944609 24px 25px),
+    linear-gradient(125deg, var(--paper), color-mix(in srgb, #edc577 14%, var(--paper)));
+  outline: 1px solid #c58a404d;
+  outline-offset: -7px;
+  padding: 23px;
+}
+.cc-seal {
+  font:
+    bold 28px/1.12 'Songti SC',
+    serif;
+  color: #c53f38;
+  border: 3px double;
+  border-radius: 9px;
+  padding: 7px 6px;
+  transform: rotate(5deg);
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+}
+.night .cc-seal {
+  color: #ffaea0;
+}
+.cc-postcard {
+  border: 2px dashed color-mix(in srgb, var(--accent) 42%, transparent);
+  outline: 5px solid var(--paper);
+  margin: 20px 6px;
+}
+.cc .cc-frame {
+  padding: 12px;
+  border-block: 7px dotted var(--tint);
+  border-radius: 10px;
+}
+.cc-option .cc-bullet {
+  background: var(--accent);
+  color: var(--paper);
+}
+.cc-option b {
+  font-size: 15px;
+}
+.cc-pack {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  width: 86px;
+  height: 54px;
+  flex: none;
+}
+.cc-pack svg {
+  width: 110% !important;
+}
+.cc-ranking .cc-line {
+  padding-block: 9px;
+  gap: 9px;
+}
+.cc-ranking .cc-score {
+  white-space: nowrap;
+}
+.cc-ranking .cc-line .cc-text b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cc-pair {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 6px;
+  align-items: center;
+  text-align: center;
+}
+.cc-pair span {
+  min-width: 0;
+}
+.cc-history .cc-line:nth-child(1) {
+  font-weight: bold;
+  color: var(--accent);
+}

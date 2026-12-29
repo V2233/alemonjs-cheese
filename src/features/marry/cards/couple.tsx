@@ -15,12 +15,13 @@ export default function Couple({ data: d }: { data: Pair }) {
   return (
     <CardPage
       title="今日缘分"
+      banner
       scene="love"
       meta={start ? '相遇于 ' + getTime(start, 'YYYY.MM.DD') : '两个人的心动记录'}
       footer="今天也要好好相处呀"
     >
       <div
-        className="cc-panel cc-center"
+        className="cc-panel cc-center cc-postcard"
         style={{ padding: '30px 22px', background: 'linear-gradient(165deg,var(--paper) 45%,var(--tint))' }}
       >
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 75px 1fr', alignItems: 'start' }}>
@@ -43,11 +44,23 @@ export default function Couple({ data: d }: { data: Pair }) {
           ))}
         </div>
         <div style={{ margin: '22px 0', borderTop: '2px dashed var(--line)' }} />
-        <div className="cc-caption">我们的亲密值</div>
-        <div className="cc-big" style={{ margin: '8px 0 15px' }}>
-          {Number(d.favor.toFixed(2))}
+        <div className="cc-row" style={{ justifyContent: 'space-evenly' }}>
+          <div>
+            <div className="cc-caption">我们的亲密值</div>
+            <div className="cc-big" style={{ margin: '8px 0 15px' }}>
+              {Number(d.favor.toFixed(2))}
+            </div>
+          </div>
+          {start && (
+            <div style={{ borderLeft: '1px solid var(--line)', paddingLeft: 28 }}>
+              <div className="cc-caption">相伴天数</div>
+              <div className="cc-big" style={{ margin: '8px 0 15px' }}>
+                {days}
+                <small> 天</small>
+              </div>
+            </div>
+          )}
         </div>
-        {start && <b className="cc-pill">相伴的第 {days} 天</b>}
       </div>
     </CardPage>
   );

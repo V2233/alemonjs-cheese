@@ -9,24 +9,16 @@ export function MaterialHelp() {
         <div key={title} className="cc-panel cc-list" style={{ marginTop: 10 }}>
           <b className="cc-accent">{title}</b>
           {rows.map(([command, desc, args]) => (
-            <div className="cc-line" key={command}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 6,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <b>{command}</b>
-                {args && <span className="cc-pill">{args}</span>}
+            <div className="cc-row cc-line" style={{ paddingBlock: 7 }} key={command}>
+              <div className="cc-text">
+                <b>/{command}</b>
+                {args && <div style={{ fontSize: 13, color: 'var(--accent)' }}>{args}</div>}
               </div>
-              <small>{desc}</small>
+              <small style={{ maxWidth: '46%', textAlign: 'right' }}>{desc}</small>
             </div>
           ))}
           {index > 0 && (
-            <div className="cc-note" style={{ fontSize: 14 }}>
+            <div className="cc-note" style={{ fontSize: 14, margin: '2px 0 9px', padding: '7px 10px' }}>
               {index === 1 ? materialUsage : materialConfirm}
             </div>
           )}

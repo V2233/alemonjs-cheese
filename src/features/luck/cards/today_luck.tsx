@@ -25,12 +25,13 @@ export default function TodayLuck({ data: d }: { data: Fortune; theme?: string }
   const name = d.name || '今日签主';
   return (
     <CardPage
+      banner
       scene="sky"
       title="今日运势"
       meta={getTime(new Date(), 'YYYY.MM.DD')}
       footer="愿这一签，给今天添一点好运"
     >
-      <div className="cc-panel">
+      <div className="cc-panel cc-scroll">
         <div className="cc-row">
           <Avatar src={d.avator} name={name} size={58} />
           <div className="cc-text">
@@ -39,7 +40,7 @@ export default function TodayLuck({ data: d }: { data: Fortune; theme?: string }
               {d.luckyStar}
             </div>
           </div>
-          <div className="cc-big">{d.luckData.fortuneSummary}</div>
+          <div className="cc-seal">{d.luckData.fortuneSummary}</div>
         </div>
         <div className="cc-note">{d.signText}</div>
         <div className="cc-row" style={{ margin: '15px 0 6px' }}>
@@ -57,8 +58,9 @@ export default function TodayLuck({ data: d }: { data: Fortune; theme?: string }
           >
             <img
               style={{
-                width: 80,
-                height: 80,
+                width: 96,
+                flexShrink: 0,
+                height: 96,
                 objectFit: 'contain',
                 background: 'var(--tint)',
                 borderRadius: 20,
@@ -85,7 +87,8 @@ export default function TodayLuck({ data: d }: { data: Fortune; theme?: string }
                   <div
                     key={i}
                     style={{
-                      height: 10,
+                      height: 14,
+                      clipPath: 'polygon(12% 0,100% 0,88% 100%,0 100%)',
                       flex: 1,
                       borderRadius: 10,
                       background: i < count ? 'var(--accent)' : 'var(--tint)',

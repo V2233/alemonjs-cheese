@@ -1,5 +1,5 @@
 import { pageButtons } from '@src/infrastructure/platform/buttonLayout';
-import { rankText } from '@src/shared/ranking';
+import { chatRankSize, rankText } from '@src/shared/ranking';
 import { matchPartner } from '@src/features/marry/service/match';
 /**
  * 娶群友（SQLite 重构版）
@@ -25,7 +25,7 @@ import { getRankPage } from '@src/features/marry/service/rank';
 import { marriageButtons, favorButtons, withFavorTip } from '@src/features/marry/ui/tips';
 import { getPartner } from '@src/features/marry/utils/pair';
 
-const sliceNum = 25;
+const sliceNum = chatRankSize;
 
 export default async () => {
   const [event, next] = useEvent({

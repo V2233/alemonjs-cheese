@@ -1,3 +1,4 @@
+import { helpDirectory } from '@src/features/help/directory';
 import { materialHelpText } from '@src/features/materials/help';
 import type { Buttons } from '@src/infrastructure/platform/buttonLayout';
 import { marriageButtons } from '@src/features/marry/ui/tips';
@@ -31,9 +32,11 @@ export default async () => {
         工具: ['自定义帮助图', '其它', '合成头像'],
       };
       const enabled = Cfg.getConfig('composite_img').enabled === true;
+      const directory = helpDirectory(enabled);
+      const navigation = directory.map(({ name, command }) => [name, command] as const);
       const materialLinks: Buttons[number] = [
         ['素材管理', '/奶酪素材'],
-        ['素材指令', '奶酪帮助 素材'],
+        ['素材指令', directory.find((item) => item.name === '素材')!.command],
       ];
       const tools: Buttons = [
         [
@@ -85,21 +88,24 @@ export default async () => {
           ],
         ],
       };
-      const home: Buttons = event.current.IsPrivate
-        ? tools
-        : [
-            [
-              ['运势', '奶酪帮助 运势'],
-              ['识梗', '奶酪帮助 识梗'],
-              ['群友', '奶酪帮助 群友'],
-              ['工具', '奶酪帮助 工具'],
+      const home: Buttons = [
+        navigation.slice(0, 3),
+        navigation.slice(3),
+        ...(event.current.IsPrivate
+          ? tools.slice(0, 2)
+          : [
+              [
+                ['今日运势', '/今日运势'],
+                ['看图识梗', '/看图识梗'],
+              ] as const,
+            ]),
+        event.current.IsPrivate
+          ? [['素材状态', '/奶酪素材']]
+          : [
+              ['奶酪设置', '/奶酪设置'],
+              ['素材状态', '/奶酪素材'],
             ],
-            [
-              ['今日运势', '今日运势'],
-              ['看图识梗', '看图识梗'],
-            ],
-            materialLinks,
-          ];
+      ];
       const buttons: Buttons = custom
         ? [[['奶酪帮助', '奶酪帮助']]]
         : category
@@ -107,7 +113,7 @@ export default async () => {
               ...(event.current.IsPrivate && category !== '工具' && category !== '素材'
                 ? []
                 : actions[category]),
-              [['全部帮助', '奶酪帮助']],
+              [['返回导航', '/奶酪帮助']],
             ]
           : home;
       let logoImg = help?.custom?.logo_img as string;
@@ -128,8 +134,8 @@ export default async () => {
         });
       }
       const visible = category ? list.filter((group) => groups[category].includes(group.title)) : list;
-      const materials =
-        !custom && (category === '素材' || (event.current.IsMaster && (!category || category === '工具')));
+      const overview = !custom && !category;
+      const materials = category === '素材';
       const data = custom
         ? { ...help.custom, list: visible, logo_img: logoImg }
         : {
@@ -139,13 +145,18 @@ export default async () => {
             logo_img: resolve(pluginInfo.PUBLIC_PATH, 'cheese.png'),
           };
       await sendCard({
-        image: Pictures('help', { data: { ...data, materials } }),
+        image: Pictures('help', {
+          data: { ...data, category, materials, overview, avatars: enabled, tools: category === '工具' },
+        }),
         buttons,
         fallback: [
           data.title,
-          ...visible.map((group) =>
-            [group.title, ...group.list.map((item) => item.label + ' · ' + item.desc)].join('\n')
-          ),
+          ...(overview
+            ? directory.map((row) => row.command + ' · ' + row.desc)
+            : visible.map((group) =>
+                [group.title, ...group.list.map((item) => item.label + ' · ' + item.desc)].join('\n')
+              )),
+          ...(category === '工具' ? ['/奶酪帮助 素材'] : []),
           ...(materials ? [materialHelpText] : []),
         ].join('\n'),
       });

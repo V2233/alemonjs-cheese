@@ -1,15 +1,48 @@
+import { settingPages } from '../pages';
 import React from 'react';
 import type Cfg from '@src/app/config';
 import { CardPage, Section } from '@src/shared/components/CardPage';
 
-export default function Setting({ data }: { data: typeof Cfg.description; theme?: string }) {
+export default function Setting({
+  data,
+  page,
+}: {
+  data: typeof Cfg.description;
+  page?: string;
+  theme?: string;
+}) {
+  const pages = settingPages(data);
+  const selected = pages.find((p) => p.name === page);
   return (
-    <CardPage title="奶酪设置" scene="tools" meta="奶酪设置 + 设置项 + 值" footer="仅机器人主人可修改设置">
+    <CardPage
+      title={selected ? '设置 · ' + selected.name : '奶酪设置'}
+      scene="tools"
+      meta={selected ? '修改方式：奶酪设置 + 设置项 + 值' : '选择分类查看当前值与设置方法'}
+      footer="仅机器人主人可修改设置"
+    >
       <div className="cc-tile">
         <small>指令示例</small>
-        <b className="cc-accent">奶酪设置主题模式dark</b>
+        <b className="cc-accent">/奶酪设置主题模式dark</b>
       </div>
-      {data.map((group) => (
+      {!selected && (
+        <Section title="设置目录" extra={pages.length + ' 页'}>
+          <div className="cc-panel cc-list">
+            {pages.map(({ name, command, group }, i) => (
+              <div className="cc-line" key={command}>
+                <div className="cc-row">
+                  <b>
+                    <span className="cc-accent">0{i + 1} · </span>
+                    {name}
+                  </b>
+                  <span className="cc-pill">{command}</span>
+                </div>
+                <small>{group.value.map((p) => (p.prop === 'api_key' ? '密钥' : p.title)).join(' · ')}</small>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+      {(selected ? [selected.group] : []).map((group) => (
         <Section key={group.key} title={group.title} extra={group.value.length + ' 项'}>
           <div className="cc-panel cc-list">
             {group.value.map((p) => {

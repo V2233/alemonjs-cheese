@@ -27,6 +27,7 @@ export default function LuckHistory({ data: d }: { data: History; theme?: string
   const y = (n: number) => 164 - n * 20;
   return (
     <CardPage
+      banner
       scene="sky"
       title="历史运势"
       meta={`最近 ${records.length} 次抽签`}
@@ -42,7 +43,10 @@ export default function LuckHistory({ data: d }: { data: History; theme?: string
         </div>
         <b className="cc-score">{d.fortuneSummary}</b>
       </div>
-      <Section title="星运轨迹" extra={records.length > 0 && `最高 ${high} 星`}>
+      <Section
+        title="星运轨迹"
+        extra={records.length > 0 && `最高 ${high} 星 · 最低 ${Math.min(...records.map((r) => r.stars))} 星`}
+      >
         <div className="cc-panel">
           {records.length ? (
             <svg viewBox="0 0 440 205" style={{ width: '100%', display: 'block', fontSize: 13 }}>
@@ -96,9 +100,9 @@ export default function LuckHistory({ data: d }: { data: History; theme?: string
         </div>
       </Section>
       <Section title="抽签记录" extra="最近一次在前">
-        <div className="cc-panel cc-list">
+        <div className="cc-panel cc-list cc-history">
           {records.reverse().map((r, i) => (
-            <div className="cc-row cc-line" key={i}>
+            <div className="cc-row cc-line" style={{ paddingBlock: 7 }} key={i}>
               <small>{r.date}</small>
               <b className="cc-text">{r.summary}</b>
               <span className="cc-accent">
