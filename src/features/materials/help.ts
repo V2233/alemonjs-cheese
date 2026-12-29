@@ -33,10 +33,10 @@ export const materialHelpText = materialHelp
   .map(({ title, rows }, i) =>
     [
       title,
-      ...rows.map(([cmd, desc, args]) => ['/' + cmd, args, desc].filter(Boolean).join(' · ')),
+      ...rows.map(([cmd, desc, args]) => ['/' + cmd, args].filter(Boolean).join(' ') + '\n' + desc),
       [null, materialUsage, materialConfirm][i],
     ]
       .filter(Boolean)
       .join('\n')
   )
-  .join('\n');
+  .join('\n\n');

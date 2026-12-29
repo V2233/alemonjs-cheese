@@ -152,13 +152,13 @@ export default async () => {
         fallback: [
           data.title,
           ...(overview
-            ? directory.map((row) => row.command + ' · ' + row.desc)
+            ? directory.map((row) => row.command + '\n' + row.desc)
             : visible.map((group) =>
                 [group.title, ...group.list.map((item) => item.label + ' · ' + item.desc)].join('\n')
               )),
           ...(category === '工具' ? ['/奶酪帮助 素材'] : []),
           ...(materials ? [materialHelpText] : []),
-        ].join('\n'),
+        ].join('\n\n'),
       });
       return;
     }

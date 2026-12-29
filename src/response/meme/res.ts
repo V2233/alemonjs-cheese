@@ -78,12 +78,12 @@ export default async () => {
     const sendQs = async () => {
       const question = startQuestion(event.current.GuildId, () => {
         void sendAtText(
-          `已超时结束，请重新发起【/看图识梗】！\n当前难度等级${qsDegree(groupData().degree)}，答对分别加 1 | 2 | 3 | 4 分`,
+          `答题超时，本轮已结束。\n当前难度：${qsDegree(groupData().degree)} · 答对 +${questionPoints(groupData().degree)} 分\n发送 /看图识梗 重新开局。`,
           { buttons: menu }
         ).catch(useErrorHandler);
       });
       const { round, mixedAns, QsPic, group } = question;
-      const tip = `${qsDegree(group.degree)} · 限时 ${group.cd} 秒 · ${event.current.Platform === 'qq-bot' ? '点击按钮或' : ''}回复序号（如 /0）`;
+      const tip = `${qsDegree(group.degree)} · 限时 ${group.cd} 秒\n${event.current.Platform === 'qq-bot' ? '点击按钮或' : ''}回复序号（如 /0）`;
       const options = mixedAns.map((item, i) => `【${i}】${item.title}`).join('\n');
       const merged = cfg.merge_img;
       const current = () => currentRound(guild) === round && groupData().status === 'questioning';
@@ -103,9 +103,9 @@ export default async () => {
       if (!current()) return;
       await sendCard({
         image: image || readFile(QsPic),
-        caption: image ? tip : tip + '\n' + options,
+        caption: image ? tip : tip + '\n\n' + options,
         plainHint: '/结束 | /懂王排行',
-        fallback: '题图加载失败，发送【/看图识梗】可重新出题。\n' + options,
+        fallback: '题图加载失败。\n发送 /看图识梗 可重新出题。\n\n' + options,
         buttons: [
           ...numberButtons(mixedAns.length, (i) => `/奶酪答题 ${i} @${round}`),
           [
@@ -207,7 +207,7 @@ export default async () => {
           const now = Date.now();
           const leftCD = Math.ceil(groupData().cd - (now - questionTs[event.current.GuildId]) / 1000);
           await sendAtText(
-            `回答无效哦~请回复答案对应序号！\n发送【/结束】可取消本次答题~\npass: 将在 ${leftCD} 秒后自动结束！`
+            `序号无效，请回复 0 到 ${ansCount - 1}。\n剩余时间：${leftCD} 秒\n发送 /结束 可停止答题。`
           );
         } else {
           await sendAtText('已经被抢答了哦，请等待下一题生成~');
@@ -223,9 +223,9 @@ export default async () => {
       const round = currentRound(guild)!;
       const tip =
         (result.correct
-          ? `恭喜答对！获得【${result.points}】分奖励！`
-          : `不对呢~正确答案是【${result.answer}】${result.item.title}，错失 ${result.points} 分奖励！`) +
-        `\n当前分数为 ${result.score}，${cfg.interval} 秒后自动发送下一题。`;
+          ? `答对啦！本轮 +${result.points} 分`
+          : `答错啦，本轮未得分。\n正确答案：【${result.answer}】${result.item.title}`) +
+        `\n当前积分：${result.score} 分\n${cfg.interval} 秒后自动发送下一题。`;
       const current = () => currentRound(guild) === round;
       try {
         await sendCard({

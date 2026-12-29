@@ -43,8 +43,8 @@ export default async () => {
         });
       },
       fallback: markdown
-        ? '排版失败，请检查 Markdown 内容后重试。'
-        : '流程图生成失败，请检查 Mermaid 语法后重试。',
+        ? '排版失败。\n请检查 Markdown 内容后重试。'
+        : '流程图生成失败。\n请检查 Mermaid 语法后重试。',
       buttons: [
         [
           ['排版示例', 'md'],

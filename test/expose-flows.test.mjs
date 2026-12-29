@@ -261,6 +261,15 @@ test('奶酪插件隔离回归', async (t) => {
       await run(true, {}, rejected, rejected);
       assert.equal(sent.length, 3);
       assert.match(inspectMessage(sent[2]).text, /历史运势/);
+      await run(false, {
+        buttons: [
+          [
+            ['识梗', '/奶酪安装素材 识梗'],
+            ['运势', '/奶酪安装素材 运势'],
+          ],
+        ],
+      });
+      assert.match(inspectMessage(sent[0]).text, /安装素材 识梗\n\/奶酪安装素材 运势/);
       await run(true, {}, { code: -1, message: 'timeout' });
       assert.equal(sent.length, 1);
       await run(true, { current: () => false });
@@ -296,7 +305,7 @@ test('奶酪插件隔离回归', async (t) => {
         await deliverCard(
           {
             image,
-            caption: '【0】题目选项',
+            caption: '限时 20 秒\n\n【0】题目选项\n【1】其他选项',
             fallback: '回退',
             buttons: [
               [
@@ -314,7 +323,7 @@ test('奶酪插件隔离回归', async (t) => {
         assert.equal(body.msg_type, 7);
         assert.equal(body.msg_id, 'source');
         assert.equal(body.media.file_info, 'mock-image');
-        assert.match(body.content, /题目选项/);
+        assert.match(body.content, /限时 20 秒\n\n【0】题目选项\n【1】其他选项/);
         assert.deepEqual(
           body.keyboard.content.rows[0].buttons.map((b) => b.action.data),
           ['/奶酪答题 0 @abc', '/奶酪结束 @abc']
@@ -344,6 +353,7 @@ test('奶酪插件隔离回归', async (t) => {
       const denied = await app.dispatch(guest);
       assert.match(denied.messages.map((m) => m.text).join(''), /仅机器人主人/);
       const ask = await reply('奶酪卸载素材 识梗');
+      assert.match(ask.text, /识梗」？\n旧版原图.*\n\n请在 60 秒/);
       assert.match(ask.commands[0], /^\/奶酪确认素材操作 /);
       await reply(ask.commands[1]);
       assert.match((await reply(ask.commands[0])).text, /失效/);
@@ -441,7 +451,10 @@ test('奶酪插件隔离回归', async (t) => {
         }
         const agreement = await reply('闹离婚');
         assert.ok(agreement.commands.includes('/确认离婚'));
-        assert.ok((await reply('老公亲亲')).text.length);
+        assert.doesNotMatch(agreement.text, /undefined/);
+        assert.match(agreement.text, /甲方：alice\n乙方：bob\n当前亲密值/);
+        const favor = await reply('老公亲亲');
+        assert.match(favor.text, /亲密值变化：.*\n当前亲密值：.*\n\n亲亲/);
       } finally {
         ns.getGlobalEventStore = original;
       }
@@ -460,7 +473,7 @@ test('奶酪插件隔离回归', async (t) => {
         assert.equal(meme.getGroup('group-1').status, 'questioning');
       }
       const chosen = second.commands[meme.getGroup('group-1').ans];
-      assert.match((await reply(chosen)).text, /答对/);
+      assert.match((await reply(chosen)).text, /答对.*\n当前积分：.*\n\d+ 秒后/);
       assert.equal(meme.getGroup('group-1').status, 'answered');
       assert.match((await reply(chosen)).text, /抢答/);
       await reply(second.commands.find((c) => c.startsWith('/奶酪结束')));
@@ -535,6 +548,7 @@ test('奶酪插件隔离回归', async (t) => {
         assert.deepEqual(result.errors, []);
         assert.ok(result.messages.length);
         assert.equal(luck.getUser('alice').isTested, true);
+        assert.match(result.messages.map((m) => m.text).join(''), /\n碎片余额：\d+ 个/);
         assert.ok(result.messages.some((m) => m.commands.includes('/历史运势')));
         const { getGlobalNs } = await import('alemonjs-shared-store');
         const ns = getGlobalNs();

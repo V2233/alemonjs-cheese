@@ -94,12 +94,14 @@ export default async () => {
         image: Pictures('emoList', { data: { list, pageNo: page } }),
         buttons: nav,
         plainHint: [
-          '/获取图片0 | /合成头像0 | /搜索图片星星',
+          '/获取图片0',
+          '/合成头像0',
+          '/搜索图片星星',
           page > 0 ? `/搜索图片第${page}页` : '',
           list.length === pageSize ? `/搜索图片第${page + 2}页` : '',
         ]
           .filter(Boolean)
-          .join(' | '),
+          .join('\n'),
         current: () => searches.get(key)?.token === token,
         fallback: list.map((i) => i.id + ' · ' + (i.detail || i.tag || '预览图片')).join('\n'),
       });
@@ -128,7 +130,7 @@ export default async () => {
     }
     if (/头像合成帮助/.test(text)) {
       return sendAtText(
-        '万能头像合成\n发送「/搜索图片星星」查找素材，点击序号预览。\n「/获取图片2」查看原图，「/合成头像2」合成头像，可 @群友。\n发送「/混合模式」查看效果说明。',
+        '【头像合成】\n/搜索图片星星  查找素材\n/获取图片2  预览 2 号素材\n/合成头像2  使用 2 号素材合成\n/混合模式  查看效果说明\n\n序号从 0 开始，合成时可以 @群友。',
         {
           buttons: [
             [
@@ -159,7 +161,7 @@ export default async () => {
         return Pictures('makeEmo', { data: { originUrl, maskUrl: await cacheMask(buffer), mixBlendMode } });
       },
       current: () => searches.get(key) === last,
-      plainHint: (preview ? '/合成头像' : '/获取图片') + id + ' | /混合模式 | /搜索图片 关键词',
+      plainHint: (preview ? '/合成头像' : '/获取图片') + id + '\n/混合模式\n/搜索图片 关键词',
       fallback: '素材加载失败，请重新搜索或重试。',
       buttons: [
         [

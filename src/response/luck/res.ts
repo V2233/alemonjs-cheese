@@ -164,16 +164,13 @@ export default async () => {
           return;
         }
         if (fortuneList[user.list.at(-1)!.id].stars >= 7) {
-          await sendAtText(
-            '不用改命啦，至尊无敌运气王，发起【/祝福@群友】或【/诅咒@群友】展示您的运势权能吧！\n',
-            {
-              buttons: [gifts],
-            }
-          );
+          await sendAtText('已经是 7 星运气王啦，无需改命。\n可以试试以下指令\n/祝福@群友\n/诅咒@群友', {
+            buttons: [gifts],
+          });
           return;
         }
         if (user.debris < 7) {
-          await sendAtText(`你现在只有${user.debris}个碎片哦~集满7个碎片再来吧！`);
+          await sendAtText(`改命需要 7 个命运碎片。\n当前有 ${user.debris} 个，还差 ${7 - user.debris} 个。`);
           return;
         }
         luckList = betterFortunes(fortuneList[user.list.at(-1)!.id].stars);
@@ -190,8 +187,8 @@ export default async () => {
         if (!(effect === '祝福' ? self.blessNums : self.curseNums)) {
           await sendAtText(
             effect === '祝福'
-              ? '你还剩余祝福次数 0 ，成为 至尊无敌运气王 才可以获得祝福他人的机会哦~'
-              : '你还剩余诅咒次数 0 ，成为 至尊无敌非酋王 才可以获得诅咒他人的机会哦~'
+              ? '祝福剩余 0 次。\n抽到 7 星可获得祝福机会。'
+              : '诅咒剩余 0 次。\n抽到 0 星或 7 星可获得诅咒机会。'
           );
           return;
         }
@@ -235,21 +232,21 @@ export default async () => {
       if (starCount == 7) {
         const { blessNums, curseNums } = user;
         if ((blessNums && blessNums > 0) || (curseNums && curseNums > 0)) {
-          mixText = `恭喜你成为了至尊无敌运气王！将笼罩在命运之神欢愉的曙光下！\n你有 ${blessNums || 0} 次祝福别人和 ${curseNums || 0} 次诅咒别人命途的权利，请使用【/祝福@群友】或【/诅咒@群友】施展您的运势权能吧！`;
+          mixText = `恭喜你成为运气王！\n/祝福@群友  剩余 ${blessNums || 0} 次\n/诅咒@群友  剩余 ${curseNums || 0} 次`;
         } else {
-          mixText = `恭喜你成为了至尊无敌运气王，您已经施展了足以威慑众生的运势权能！`;
+          mixText = `今天的运气王是你！\n祝福和诅咒次数已用完。`;
         }
       } else if (starCount == 0) {
         const curseNums = user.curseNums;
         if (curseNums && curseNums > 0) {
-          mixText = `嘤嘤嘤~你是大凶捏，命运之神没有眷顾你，但是这种好运气怎么能独享！\n你有 ${curseNums} 次诅咒别人的机会，发送【/诅咒@群友】照顾你的好友吧~`;
+          mixText = `今天抽到了大凶，别灰心！\n/诅咒@群友  剩余 ${curseNums} 次`;
         } else {
-          mixText = `嘤嘤嘤~你是大凶捏，命运之神没有眷顾你~`;
+          mixText = `今天抽到了大凶，明天再试试吧。`;
         }
       } else {
         if (user.isTested) {
           if (/逆天改命/.test(event.current.MessageText)) {
-            mixText = `恭喜改命成功，消耗了7个命运碎片，并获得了 ${addDebris} 个补充碎片！\n注意: 改命仅能保证比上一次的运势高，如果上一次运势为吉则改命后必成运气王！\n据说运气王拥有操纵他人运势的能力...`;
+            mixText = `改命成功！\n消耗 7 个碎片，补回 ${addDebris} 个。\n新签一定比上次好，原签达到 5 星就能升到 7 星。`;
             const animation = resolveMaterial('luck', luckyData.luckyCharm + '.gif');
             if (animation) {
               try {
@@ -260,18 +257,18 @@ export default async () => {
               }
             }
           } else {
-            mixText = `你已经获得了命运碎片~集满7个就可以逆天改命啦！`;
+            mixText = `今天的碎片已经领过啦。\n集满 7 个可发送 /逆天改命`;
           }
         } else {
-          mixText = `恭喜你获得了${addDebris}个命运碎片哦~集满7个就可以逆天改命啦！`;
+          mixText = `获得 ${addDebris} 个命运碎片！\n集满 7 个可发送 /逆天改命`;
         }
       }
 
       if (/诅咒/.test(event.current.MessageText)) {
-        mixText = `您成功诅咒了他，他将被您的非凡运势所震慑！`;
+        mixText = `诅咒成功！对方今日运势变为 0 星。`;
       }
       if (/祝福/.test(event.current.MessageText)) {
-        mixText = `您成功祝福了他，他将继承您博大的胸襟！`;
+        mixText = `祝福成功！对方今日运势升至 7 星。`;
       }
 
       const data = {
@@ -279,13 +276,15 @@ export default async () => {
         name: (atUser || event.current).UserName || strUser,
         debris: user.debris,
         luckData: luckyData,
-        tip: `${mixText}当前剩余：${user.debris} 个命运碎片`,
+        tip: `${mixText}\n碎片余额：${user.debris} 个`,
       };
 
       await sendCard({
         image: Pictures('todayLuck', { data }),
         caption: data.tip,
-        fallback: [fortuneSummary, fortuneData.luckyStar, signText, unSignText, data.tip].join('\n'),
+        fallback: [`${fortuneSummary}  ${fortuneData.luckyStar}`, signText, unSignText, data.tip].join(
+          '\n\n'
+        ),
         buttons: [
           [
             ['历史运势', '历史运势'],
@@ -303,7 +302,7 @@ export default async () => {
     // ============ 历史运势 ============
     if (/历史运势/.test(event.current.MessageText)) {
       if (!user.list.length) {
-        await sendAtText('你还没有运势记录哦~发送【/今日运势】试试吧！', { buttons: [overview] });
+        await sendAtText('还没有运势记录。\n发送 /今日运势 抽一签吧！', { buttons: [overview] });
         return;
       }
 

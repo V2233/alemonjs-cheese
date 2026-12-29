@@ -98,7 +98,9 @@ export default function TodayLuck({ data: d }: { data: Fortune; theme?: string }
               </div>
             </>
           )}
-          <p className="cc-caption">{d.tip}</p>
+          <p className="cc-caption" style={{ whiteSpace: 'pre-line' }}>
+            {d.tip}
+          </p>
         </div>
       </Section>
     </CardPage>

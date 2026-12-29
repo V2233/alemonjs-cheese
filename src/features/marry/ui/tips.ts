@@ -32,6 +32,6 @@ export function withFavorTip(fmd: FormatMarkDown, favor: number) {
   return fmd
     .addNewline()
     .addText(
-      `当前亲密值为 ${favor.toFixed(2)}\n亲亲 +0.2~0.5 · 羞羞 +0.4~0.7 · 买买 +0.6~0.9\n做饭会降低亲密值，打你会清零。`
+      `当前亲密值：${favor.toFixed(2)}\n\n亲亲  +0.2～0.5\n羞羞  +0.4～0.7\n买买  +0.6～0.9\n做饭  减少 0～0.5\n打你  清零`
     );
 }

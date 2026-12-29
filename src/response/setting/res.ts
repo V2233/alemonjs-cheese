@@ -36,9 +36,9 @@ export default async () => {
           ],
         ],
         fallback: (selected
-          ? selected.group.value.map((p) => p.title + ' · ' + p.desc)
+          ? selected.group.value.map((p) => p.title + '\n' + p.desc)
           : pages.map((p) => p.command)
-        ).join('\n'),
+        ).join(selected ? '\n\n' : '\n'),
       });
     };
     const requested = pages.find((p) => p.name === txt.trim());

@@ -42,7 +42,9 @@ export default async () => {
       const token = randomUUID();
       confirmations.set(identity, { command: text, until: Date.now() + 60000, token });
       return sendAtText(
-        '确认执行「/奶酪' + text + '」？保留旧版原图、内置素材和玩家数据。60 秒内手动发送确认指令。',
+        '确认执行「/奶酪' +
+          text +
+          '」？\n旧版原图、内置素材和玩家数据均会保留。\n\n请在 60 秒内手动发送确认指令。',
         {
           buttons: [
             [
@@ -60,7 +62,7 @@ export default async () => {
     if (text === '缺失素材') {
       const list = [...missing];
       return sendAtText(
-        list.length ? '最近缺失 ' + list.length + ' 项\n' + list.slice(-20).join('、') : '暂无缺失记录。',
+        list.length ? '最近缺失 ' + list.length + ' 项\n' + list.slice(-20).join('\n') : '暂无缺失记录。',
         {
           buttons: [
             [
@@ -107,14 +109,14 @@ export default async () => {
     }
     const match = text.match(/^(安装|更新|检查|修复)素材\s*(全部|识梗|运势)?$/);
     if (!match || (!match[2] && match[1] === '安装'))
-      return sendAtText('请指定素材，例如「/奶酪安装素材 识梗」或「/奶酪卸载素材 运势」。', {
+      return sendAtText('请指定素材包，例如\n/奶酪安装素材 识梗\n/奶酪卸载素材 运势', {
         buttons: back,
       });
     const action = match[1] as '安装' | '更新' | '检查' | '修复';
     const selected = keys.filter((k) => !match[2] || match[2] === '全部' || labels[k] === match[2]);
     if (action !== '检查')
       await sendAtText(
-        '正在' + action + selected.map((k) => labels[k]).join('、') + '素材，完成后将自动校验。'
+        '正在' + action + selected.map((k) => labels[k]).join('、') + '素材。\n完成后将自动校验。'
       );
     const lines: string[] = [];
     for (const key of selected) {
