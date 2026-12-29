@@ -165,7 +165,7 @@ export default async () => {
         }
         if (fortuneList[user.list.at(-1)!.id].stars >= 7) {
           await sendAtText(
-            '不用改命啦，至尊无敌运气王，发起【祝福@群友】或【诅咒@群友】展示您的运势权能吧！\n',
+            '不用改命啦，至尊无敌运气王，发起【/祝福@群友】或【/诅咒@群友】展示您的运势权能吧！\n',
             {
               buttons: [gifts],
             }
@@ -235,14 +235,14 @@ export default async () => {
       if (starCount == 7) {
         const { blessNums, curseNums } = user;
         if ((blessNums && blessNums > 0) || (curseNums && curseNums > 0)) {
-          mixText = `恭喜你成为了至尊无敌运气王！将笼罩在命运之神欢愉的曙光下！\n你有 ${blessNums || 0} 次祝福别人和 ${curseNums || 0} 次诅咒别人命途的权利，请使用【祝福@群友】或【诅咒@群友】施展您的运势权能吧！`;
+          mixText = `恭喜你成为了至尊无敌运气王！将笼罩在命运之神欢愉的曙光下！\n你有 ${blessNums || 0} 次祝福别人和 ${curseNums || 0} 次诅咒别人命途的权利，请使用【/祝福@群友】或【/诅咒@群友】施展您的运势权能吧！`;
         } else {
           mixText = `恭喜你成为了至尊无敌运气王，您已经施展了足以威慑众生的运势权能！`;
         }
       } else if (starCount == 0) {
         const curseNums = user.curseNums;
         if (curseNums && curseNums > 0) {
-          mixText = `嘤嘤嘤~你是大凶捏，命运之神没有眷顾你，但是这种好运气怎么能独享！\n你有 ${curseNums} 次诅咒别人的机会，发送【诅咒@群友】照顾你的好友吧~`;
+          mixText = `嘤嘤嘤~你是大凶捏，命运之神没有眷顾你，但是这种好运气怎么能独享！\n你有 ${curseNums} 次诅咒别人的机会，发送【/诅咒@群友】照顾你的好友吧~`;
         } else {
           mixText = `嘤嘤嘤~你是大凶捏，命运之神没有眷顾你~`;
         }
@@ -303,7 +303,7 @@ export default async () => {
     // ============ 历史运势 ============
     if (/历史运势/.test(event.current.MessageText)) {
       if (!user.list.length) {
-        await sendAtText('你还没有运势记录哦~发送【今日运势】试试吧！', { buttons: [overview] });
+        await sendAtText('你还没有运势记录哦~发送【/今日运势】试试吧！', { buttons: [overview] });
         return;
       }
 

@@ -2,7 +2,7 @@ export const materialHelp = [
   {
     title: '查看素材',
     rows: [
-      ['奶酪素材', '查看安装状态和操作按钮', '也可发送「奶酪素材状态」'],
+      ['奶酪素材', '查看安装状态和操作按钮', '也可发送「/奶酪素材状态」'],
       ['奶酪缺失素材', '查看最近 20 条缺失记录', ''],
     ],
   },
@@ -26,14 +26,14 @@ export const materialHelp = [
   },
 ] as const;
 
-export const materialUsage = '示例「奶酪安装素材 识梗」。安装和卸载须选一项，更新、检查、修复默认全部。';
+export const materialUsage = '示例「/奶酪安装素材 识梗」。安装和卸载须选一项，更新、检查、修复默认全部。';
 export const materialConfirm = '卸载和清缓存需在 60 秒内确认。确认码由机器人提供。';
 
 export const materialHelpText = materialHelp
   .map(({ title, rows }, i) =>
     [
       title,
-      ...rows.map(([cmd, desc, args]) => [cmd, args, desc].filter(Boolean).join(' · ')),
+      ...rows.map(([cmd, desc, args]) => ['/' + cmd, args, desc].filter(Boolean).join(' · ')),
       [null, materialUsage, materialConfirm][i],
     ]
       .filter(Boolean)

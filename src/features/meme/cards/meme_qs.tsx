@@ -31,7 +31,7 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
       scene={playing ? 'quiz' : d.correct ? 'rank' : 'quiz'}
       title={title}
       meta={meta}
-      footer={playing ? '首个有效回答计分 · 序号从 0 开始' : '发送「结束」可停止竞答'}
+      footer={playing ? '首个有效回答计分 · 序号从 0 开始' : '发送「/结束」可停止竞答'}
     >
       <div className="cc-panel cc-center cc-frame">
         <img
@@ -70,7 +70,7 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
             ))}
           </div>
           <div className="cc-note cc-center">
-            {d.tip.includes('按钮') ? '点击下方按钮或直接回复序号' : '直接回复选项序号'}
+            {d.tip.includes('按钮') ? '点击下方按钮或回复序号，如 /0' : '回复选项序号，如 /0'}
           </div>
         </Section>
       ) : (

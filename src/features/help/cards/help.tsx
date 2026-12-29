@@ -57,11 +57,15 @@ export default function Help({ data: d }: { data: Menu; theme?: string }) {
                     gridColumn: group.list.length % 2 && j === group.list.length - 1 ? '1/-1' : undefined,
                   }}
                 >
-                  <b>
-                    <span className="cc-accent" style={{ marginRight: 6 }}>
-                      ·
-                    </span>
-                    {p.label}
+                  <b style={{ fontSize: p.label?.length > 10 ? 15 : 17 }}>
+                    {p.label?.startsWith('/') ? (
+                      <>
+                        <span className="cc-accent">/</span>
+                        {p.label.slice(1)}
+                      </>
+                    ) : (
+                      p.label
+                    )}
                   </b>
                   <small>{p.desc}</small>
                 </div>

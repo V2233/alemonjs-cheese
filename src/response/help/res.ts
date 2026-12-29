@@ -124,12 +124,12 @@ export default async () => {
           title: '合成头像',
           desc: '',
           list: [
-            { label: '头像合成帮助', desc: '查看合成说明' },
-            { label: '搜索图片星星', desc: '输入关键词查找素材' },
-            { label: '获取图片0', desc: '预览第一个素材' },
-            { label: '合成头像0', desc: '可 @群友' },
-            { label: '混合模式', desc: '查看或设置合成效果' },
-            { label: '搜索图片第2页', desc: '切换当前搜索结果' },
+            { label: '/头像合成帮助', desc: '查看合成说明' },
+            { label: '/搜索图片星星', desc: '输入关键词查找素材' },
+            { label: '/获取图片0', desc: '预览第一个素材' },
+            { label: '/合成头像0', desc: '可 @群友' },
+            { label: '/混合模式', desc: '查看或设置合成效果' },
+            { label: '/搜索图片第2页', desc: '切换当前搜索结果' },
           ],
         });
       }
@@ -179,7 +179,7 @@ export default async () => {
       } else {
         await sendAtText(readFileSync(yamlPath, 'utf-8'));
         await sleep(2000);
-        await sendAtText('请发送 奶酪更改帮助配置+以上配置 进行修改~');
+        await sendAtText('请发送 /奶酪更改帮助配置+以上配置 进行修改~');
       }
       return;
     }

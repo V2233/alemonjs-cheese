@@ -14,7 +14,7 @@ import {
 
 export const memeActions = {
   start_meme: dataQuery(
-    '发起看图识梗（等同于用户发送“看图识梗”）；返回当前题目、选项与超时秒数，后续答题仍由用户发送序号完成',
+    '发起看图识梗（等同于用户发送“/看图识梗”）；返回当前题目、选项与超时秒数，后续答题仍由用户发送序号完成',
     emptyInput,
     record({
       questionId: numberSchema,

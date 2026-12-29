@@ -160,7 +160,7 @@ export default async () => {
       const partner = getPartner(marriage, event.current.UserId);
       if (!group?.members[partner]) {
         await sendAtText(
-          `\n你的对象不在本群哦，可发送【闹离婚】后重新绑定！\n注意：离婚后你和她将分走一半共同财产`,
+          `\n你的对象不在本群哦，可发送【/闹离婚】后重新绑定！\n注意：离婚后你和她将分走一半共同财产`,
           { buttons: marriageButtons }
         );
         return;
@@ -267,8 +267,8 @@ export default async () => {
         `一、双方自愿离婚。\n` +
         `二、婚姻存续期间无共同财产，婚前财产归各自所有。\n` +
         `三、无共同债务，任何一方对外负债，由负债方承担。\n` +
-        `四、共同财产在【确认离婚】时各自分得一半。\n` +
-        `五、亲密值将在【确认离婚】时【清零】`;
+        `四、共同财产在【/确认离婚】时各自分得一半。\n` +
+        `五、亲密值将在【/确认离婚】时【清零】`;
 
       await sendAtText(agreement, {
         buttons: [[['确认离婚', '确认离婚', 'input']], ...marriageButtons],

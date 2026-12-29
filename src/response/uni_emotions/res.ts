@@ -61,7 +61,7 @@ export default async () => {
       return sendAtText('搜索结果已更新，请使用最新列表。', { buttons: tools });
     if (shortcut || /搜索图片/.test(text)) {
       const manual = text.match(/^[#/]?(?:搜索图片)?第([1-9]\d*)页$/);
-      if (manual && !last) return sendAtText('请先搜索图片。', { buttons: tools });
+      if (manual && !last) return sendAtText('请先发送 /搜索图片 关键词。', { buttons: tools });
       const page = manual ? Number(manual[1]) - 1 : action ? Number(action[2]) : 0;
       const keyword = action || manual ? last!.keyword : text.replace(/.*搜索图片/, '').trim() || '星星';
       const request = Symbol();
@@ -94,9 +94,9 @@ export default async () => {
         image: Pictures('emoList', { data: { list, pageNo: page } }),
         buttons: nav,
         plainHint: [
-          '获取图片0 | 合成头像0 | 搜索图片星星',
-          page > 0 ? `搜索图片第${page}页` : '',
-          list.length === pageSize ? `搜索图片第${page + 2}页` : '',
+          '/获取图片0 | /合成头像0 | /搜索图片星星',
+          page > 0 ? `/搜索图片第${page}页` : '',
+          list.length === pageSize ? `/搜索图片第${page + 2}页` : '',
         ]
           .filter(Boolean)
           .join(' | '),
@@ -106,7 +106,7 @@ export default async () => {
     }
     if (/混合模式(.*)/.test(text)) {
       if (/混合模式$/.test(text)) {
-        const tip = `发送混合模式+序号更改混合模式\n当前模式：${mixBlendMode}\n` + getHybridTip();
+        const tip = `发送 /混合模式1 可切换到第一种模式\n当前模式：${mixBlendMode}\n` + getHybridTip();
         return sendCard({
           image: async () =>
             Pictures('markdown', { data: { title: '图片合成混合模式设置', html: await toMarkdown(tip) } }),
@@ -128,7 +128,7 @@ export default async () => {
     }
     if (/头像合成帮助/.test(text)) {
       return sendAtText(
-        '万能头像合成\n发送「搜索图片星星」查找素材，点击序号预览。\n「获取图片2」查看原图，「合成头像2」合成头像，可 @群友。\n发送「混合模式」查看效果说明。',
+        '万能头像合成\n发送「/搜索图片星星」查找素材，点击序号预览。\n「/获取图片2」查看原图，「/合成头像2」合成头像，可 @群友。\n发送「/混合模式」查看效果说明。',
         {
           buttons: [
             [
@@ -144,7 +144,7 @@ export default async () => {
     if (!match) return;
     const id = Number(match[2]);
     const url = last ? last.list[id]?.url : pngsList[id]?.largeUrl;
-    if (!url) return sendAtText('请先搜索图片，并使用列表中的序号。', { buttons: tools });
+    if (!url) return sendAtText('请先发送 /搜索图片 关键词，并使用列表中的序号。', { buttons: tools });
     const suffix = last ? ' @' + last.token : '';
     const preview = match[1] === '获取图片';
     const [mention] = useMention(event.current);
@@ -159,7 +159,7 @@ export default async () => {
         return Pictures('makeEmo', { data: { originUrl, maskUrl: await cacheMask(buffer), mixBlendMode } });
       },
       current: () => searches.get(key) === last,
-      plainHint: (preview ? '合成头像' : '获取图片') + id + ' | 混合模式 | 搜索图片+关键词',
+      plainHint: (preview ? '/合成头像' : '/获取图片') + id + ' | /混合模式 | /搜索图片 关键词',
       fallback: '素材加载失败，请重新搜索或重试。',
       buttons: [
         [

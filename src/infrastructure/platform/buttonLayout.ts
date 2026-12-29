@@ -8,8 +8,11 @@ export function buttonLayout(groups: Buttons) {
   for (const group of groups) {
     let row: Button[] = [];
     let width = 0;
-    for (const [name, data, mode] of group) {
-      if (!name.trim() || !data.trim() || seen.has(data)) continue;
+    for (const [name, raw, mode] of group) {
+      // 发送时统一使用 /，兼容旧按钮定义。参数、轮次标识和链接保持原样。
+      const command = raw.trim();
+      const data = command.startsWith('https://') ? command : '/' + command.replace(/^[#/]+/, '');
+      if (!name.trim() || data === '/' || seen.has(data)) continue;
       seen.add(data);
       const chars = Array.from(name.trim());
       let label = chars.slice(0, 4).join('');

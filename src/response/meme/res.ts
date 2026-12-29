@@ -40,7 +40,7 @@ export default async () => {
 
   await useErrorContext(async () => {
     if (
-      /^(?:[#/]?结束|\d+)$/.test(event.current.MessageText) &&
+      /^[#/]?(?:结束|\d+)$/.test(event.current.MessageText) &&
       (!event.current.GuildId || !isInGame(event.current.GuildId))
     )
       return next();
@@ -78,12 +78,12 @@ export default async () => {
     const sendQs = async () => {
       const question = startQuestion(event.current.GuildId, () => {
         void sendAtText(
-          `已超时结束，请重新发起【看图识梗】！\n当前难度等级${qsDegree(groupData().degree)}，答对分别加 1 | 2 | 3 | 4 分`,
+          `已超时结束，请重新发起【/看图识梗】！\n当前难度等级${qsDegree(groupData().degree)}，答对分别加 1 | 2 | 3 | 4 分`,
           { buttons: menu }
         ).catch(useErrorHandler);
       });
       const { round, mixedAns, QsPic, group } = question;
-      const tip = `${qsDegree(group.degree)} · 限时 ${group.cd} 秒 · ${event.current.Platform === 'qq-bot' ? '点击按钮或' : ''}回复序号`;
+      const tip = `${qsDegree(group.degree)} · 限时 ${group.cd} 秒 · ${event.current.Platform === 'qq-bot' ? '点击按钮或' : ''}回复序号（如 /0）`;
       const options = mixedAns.map((item, i) => `【${i}】${item.title}`).join('\n');
       const merged = cfg.merge_img;
       const current = () => currentRound(guild) === round && groupData().status === 'questioning';
@@ -104,8 +104,8 @@ export default async () => {
       await sendCard({
         image: image || readFile(QsPic),
         caption: image ? tip : tip + '\n' + options,
-        plainHint: '结束 | 懂王排行',
-        fallback: '题图加载失败，发送【看图识梗】可重新出题。\n' + options,
+        plainHint: '/结束 | /懂王排行',
+        fallback: '题图加载失败，发送【/看图识梗】可重新出题。\n' + options,
         buttons: [
           ...numberButtons(mixedAns.length, (i) => `/奶酪答题 ${i} @${round}`),
           [
@@ -190,7 +190,7 @@ export default async () => {
         return;
       }
 
-      const playerAns = action?.[1] ?? event.current.MessageText;
+      const playerAns = action?.[1] ?? event.current.MessageText.replace(/^[#/]/, '');
       const ansCount = questionDegree(event.current.GuildId);
 
       // 检测回答是否有效
@@ -207,7 +207,7 @@ export default async () => {
           const now = Date.now();
           const leftCD = Math.ceil(groupData().cd - (now - questionTs[event.current.GuildId]) / 1000);
           await sendAtText(
-            `回答无效哦~请回复答案对应序号！\n发送【结束】可取消本次答题~\npass: 将在 ${leftCD} 秒后自动结束！`
+            `回答无效哦~请回复答案对应序号！\n发送【/结束】可取消本次答题~\npass: 将在 ${leftCD} 秒后自动结束！`
           );
         } else {
           await sendAtText('已经被抢答了哦，请等待下一题生成~');
@@ -244,7 +244,7 @@ export default async () => {
                 },
               })
             : undefined,
-          plainHint: '结束 | 懂王排行',
+          plainHint: '/结束 | /懂王排行',
           fallback: tip,
           buttons: [
             [

@@ -92,7 +92,7 @@ export function startQuestion(id: string, onTimeout?: () => void) {
     QsPic = resolveMaterial('meme', name);
     if (QsPic) break;
   }
-  if (!QsPic) throw new Error('暂无可用题图，请机器人主人发送「奶酪修复素材 识梗」。');
+  if (!QsPic) throw new Error('暂无可用题图，请机器人主人发送「/奶酪修复素材 识梗」。');
   const correct = gengList[index];
   const options = getRandomElements(
     gengList.filter((item) => item.title !== correct.title),

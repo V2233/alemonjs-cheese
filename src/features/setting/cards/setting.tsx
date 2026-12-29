@@ -17,7 +17,7 @@ export default function Setting({
     <CardPage
       title={selected ? '设置 · ' + selected.name : '奶酪设置'}
       scene="tools"
-      meta={selected ? '修改方式：奶酪设置 + 设置项 + 值' : '选择分类查看当前值与设置方法'}
+      meta={selected ? '修改方式：/奶酪设置 + 设置项 + 值' : '选择分类查看当前值与设置方法'}
       footer="仅机器人主人可修改设置"
     >
       <div className="cc-tile">

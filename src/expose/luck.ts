@@ -29,7 +29,7 @@ const historyItemSchema = record({
 
 export const luckActions = {
   start_luck: dataQuery(
-    '发起今日运势（等同于用户发送“今日运势/运气”），会抽签并写库；返回今日运势结构化结果',
+    '发起今日运势（等同于用户发送“/今日运势”或“/运气”），会抽签并写库；返回今日运势结构化结果',
     emptyInput,
     luckSchema,
     async (_input, user) => {

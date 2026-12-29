@@ -47,7 +47,7 @@ export function MakeEmo({ data, theme }: EmoProps) {
 
 export function EmoList({ data }: ListProps) {
   return (
-    <CardPage title="头像合成" scene="tools" meta="点序号预览，或发送「合成头像0」" footer="合成时可 @群友">
+    <CardPage title="头像合成" scene="tools" meta="点序号预览，或发送「/合成头像0」" footer="合成时可 @群友">
       <Section title="背景素材" extra={'第 ' + (data.pageNo + 1) + ' 页'}>
         <div className="cc-grid" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
           {data.list.map((pic) => (
