@@ -108,7 +108,15 @@ export default async () => {
 
       // 越界提示
       if (pageMatch && Number(pageMatch[1]) > pageSum) {
-        await sendAtText(`超过页数啦，当前共 ${pageSum} 页哦~`, { buttons: marriageButtons });
+        await sendAtText(`超过页数啦，当前共 ${pageSum} 页哦~`, {
+          buttons: [
+            [
+              ['第一页', '亲密排行1'],
+              ['我的排名', '亲密排行'],
+            ],
+            ...marriageButtons,
+          ],
+        });
         return;
       }
 

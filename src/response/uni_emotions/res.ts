@@ -2,7 +2,7 @@ import { downloadImage as download } from '@src/infrastructure/materials/cache';
 import { randomUUID } from 'node:crypto';
 import { numberButtons, type Buttons } from '@src/infrastructure/platform/buttonLayout';
 import Cfg from '@src/app/config';
-import { cacheMask, pngsList, reqPngList } from '@src/features/uni_emotions/service';
+import { cacheMask, pngsList, reqPngList, savePngList } from '@src/features/uni_emotions/service';
 import { useErrorContext } from '@src/infrastructure/platform/error';
 import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
@@ -22,6 +22,7 @@ const tools: Buttons = [
   ],
 ];
 const pageSize = 15;
+const pendingSearches = new Map<string, symbol>();
 let mixBlendMode = 'overlay';
 const getHybridTip = () => {
   return mixMode
@@ -48,7 +49,7 @@ export default async () => {
       event.current.UserId,
     ]);
     const last = searches.get(key);
-    const shortcut = /^第[1-9]\d*页$/.test(text);
+    const shortcut = /^[#/]?第[1-9]\d*页$/.test(text);
     const enabled = Cfg.getConfig('composite_img').enabled === true;
     if (shortcut && (!enabled || !last)) return next();
     if (!enabled) {
@@ -59,15 +60,27 @@ export default async () => {
     if (action && action[3] !== last?.token)
       return sendAtText('搜索结果已更新，请使用最新列表。', { buttons: tools });
     if (shortcut || /搜索图片/.test(text)) {
-      const manual = text.match(/^(?:(?:\/|#)?搜索图片)?第([1-9]\d*)页$/);
+      const manual = text.match(/^[#/]?(?:搜索图片)?第([1-9]\d*)页$/);
       if (manual && !last) return sendAtText('请先搜索图片。', { buttons: tools });
       const page = manual ? Number(manual[1]) - 1 : action ? Number(action[2]) : 0;
       const keyword = action || manual ? last!.keyword : text.replace(/.*搜索图片/, '').trim() || '星星';
-      const result = await reqPngList(keyword, page, pageSize);
+      const request = Symbol();
+      pendingSearches.set(key, request);
+      let result: Awaited<ReturnType<typeof reqPngList>>;
+      try {
+        result = await reqPngList(keyword, page, pageSize);
+        if (pendingSearches.get(key) !== request) return;
+      } catch (error) {
+        if (pendingSearches.get(key) !== request) return;
+        throw error;
+      } finally {
+        if (pendingSearches.get(key) === request) pendingSearches.delete(key);
+      }
       const list: IEmoDetail[] = result
         .slice(0, pageSize)
         .map((info, id) => ({ id, url: info.largeUrl, tag: info.tagList, detail: info.detailInfo }));
       if (!list.length) return sendAtText('没有更多图片了，换个关键词试试。', { buttons: tools });
+      savePngList(result);
       const token = randomUUID();
       searches.delete(key);
       if (searches.size >= 256) searches.delete(searches.keys().next().value!);

@@ -90,7 +90,14 @@ export default async () => {
       const requested = Number(event.current.MessageText.match(/运势财富榜\s*(\d+)/)?.[1] ?? 0);
       const result = rankPage(groupPlayers, event.current.UserId, requested, chatRankSize);
       if ('error' in result) {
-        await sendAtText(result.error);
+        await sendAtText(result.error, {
+          buttons: [
+            [
+              ['第一页', '运势财富榜1'],
+              ['我的排名', '运势财富榜'],
+            ],
+          ],
+        });
         return;
       }
       const data1 = result.data;

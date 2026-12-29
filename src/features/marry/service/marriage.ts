@@ -38,7 +38,7 @@ function prepareStatements() {
   const stmtUpdateFavor = db.prepare(
     'UPDATE marry_marriages SET favor = ?, updated_at = ? WHERE marriage_id = ?'
   );
-  const stmtListAll = db.prepare('SELECT * FROM marry_marriages ORDER BY favor DESC');
+  const stmtListAll = db.prepare('SELECT * FROM marry_marriages ORDER BY favor DESC, marriage_id ASC');
   const stmtCount = db.prepare('SELECT COUNT(*) as c FROM marry_marriages');
   return { stmtFindByUser, stmtFindById, stmtInsert, stmtDelete, stmtUpdateFavor, stmtListAll, stmtCount };
 }

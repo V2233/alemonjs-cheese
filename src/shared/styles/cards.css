@@ -426,6 +426,7 @@ body#root {
   padding: 23px;
 }
 .cc-seal {
+  margin-right: 6px;
   font:
     bold 28px/1.12 'Songti SC',
     serif;

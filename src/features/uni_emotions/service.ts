@@ -39,10 +39,14 @@ export const reqPngList = async (keyword = '星星', pageNo = 0, pageSize = 10) 
 
   const result = await res.json();
 
-  pngsList = result.code == 200 ? result.data : [];
-  writeFileSync(maskDataPath, JSON.stringify(pngsList), 'utf8');
-  return pngsList;
+  return result.code == 200 && Array.isArray(result.data) ? result.data : [];
 };
+
+// 仅在调用方确认结果仍属于最新搜索后更新旧版索引。
+export function savePngList(list: typeof pngsList) {
+  pngsList = list;
+  writeFileSync(maskDataPath, JSON.stringify(pngsList), 'utf8');
+}
 
 export async function cacheMask(buffer: Buffer) {
   return 'data:image/png;base64,' + buffer.toString('base64');

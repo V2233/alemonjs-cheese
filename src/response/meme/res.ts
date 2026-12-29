@@ -40,7 +40,7 @@ export default async () => {
 
   await useErrorContext(async () => {
     if (
-      /^(?:结束|\d+)$/.test(event.current.MessageText) &&
+      /^(?:[#/]?结束|\d+)$/.test(event.current.MessageText) &&
       (!event.current.GuildId || !isInGame(event.current.GuildId))
     )
       return next();
@@ -139,7 +139,14 @@ export default async () => {
       const requested = Number(event.current.MessageText.match(/懂王排行\s*(\d+)/)?.[1] ?? 0);
       const result = rankPage(rankList, event.current.UserId, requested, chatRankSize);
       if ('error' in result) {
-        await sendAtText(result.error);
+        await sendAtText(result.error, {
+          buttons: [
+            [
+              ['第一页', '懂王排行1'],
+              ['我的排名', '懂王排行'],
+            ],
+          ],
+        });
         return;
       }
       const data1 = result.data;

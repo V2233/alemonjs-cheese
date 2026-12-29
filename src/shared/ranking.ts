@@ -5,7 +5,7 @@ export function rankPage<T extends { playerId: string }>(
   requested = 0,
   sliceNum = 25
 ) {
-  const pageSum = Math.ceil(rows.length / sliceNum);
+  const pageSum = Math.max(1, Math.ceil(rows.length / sliceNum));
   if (requested > pageSum) return { error: `超过页数啦，当前共 ${pageSum} 页哦~` } as const;
   const index = rows.findIndex((item) => item.playerId === userId);
   const currentPage = requested || Math.floor(Math.max(0, index) / sliceNum) + 1;

@@ -21,7 +21,7 @@ router.res(
 router.res(
   {
     events: [...events],
-    regular: /^第[1-9]\d*页$|头像合成帮助|搜索图片|获取图片(.*)|混合模式(.*)|合成头像(.*)/,
+    regular: /^[#/]?第[1-9]\d*页$|头像合成帮助|搜索图片|获取图片(.*)|混合模式(.*)|合成头像(.*)/,
   },
   () => import('@src/response/uni_emotions/res')
 );
@@ -36,7 +36,8 @@ router.res(
 router.res(
   {
     events: [...events],
-    regular: /^(?:\/|#)?奶酪(?:答题 \d+|结束) @[a-f0-9-]+$|看图识梗|^结束$|懂王排行|识梗难度设置(.*)|^\d+$/,
+    regular:
+      /^(?:\/|#)?奶酪(?:答题 \d+|结束) @[a-f0-9-]+$|看图识梗|^[#/]?结束$|懂王排行|识梗难度设置(.*)|^\d+$/,
   },
   () => import('@src/response/meme/res')
 );

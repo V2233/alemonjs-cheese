@@ -175,7 +175,9 @@ export function deletePlayer(guildId: string, userId: string): void {
 /** 获取群内排行榜（按分数降序） */
 export function getGroupScoreRank(guildId: string): { userId: string; score: number }[] {
   return db
-    .prepare('SELECT user_id as userId, score FROM meme_players WHERE guild_id = ? ORDER BY score DESC')
+    .prepare(
+      'SELECT user_id as userId, score FROM meme_players WHERE guild_id = ? ORDER BY score DESC, user_id ASC'
+    )
     .all(guildId) as { userId: string; score: number }[];
 }
 

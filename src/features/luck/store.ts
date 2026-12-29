@@ -85,7 +85,7 @@ function prepareStatements() {
   SELECT user_id as userId, debris
   FROM luck_users
   WHERE user_id IN (SELECT value FROM json_each(?))
-  ORDER BY debris DESC
+  ORDER BY debris DESC, user_id ASC
 `);
   return {
     stmtGetUser,

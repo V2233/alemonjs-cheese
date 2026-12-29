@@ -120,6 +120,7 @@ test('奶酪插件隔离回归', async (t) => {
         Array.from({ length: 26 }, (_, i) => ({ playerId: String(i) })),
         '25'
       ).data;
+      assert.equal(rankPage([], 'alice', 1).data.currentPage, 1);
       assert.equal(page.currentPage, 2);
       assert.equal(page.currentUserId, 0);
       assert.equal(page.myRank, 26);
@@ -464,6 +465,9 @@ test('奶酪插件隔离回归', async (t) => {
       await reply('看图识梗');
       assert.match((await reply(String(meme.getGroup('group-1').ans))).text, /答对/);
       await reply('结束');
+      await reply('看图识梗');
+      await reply('/结束');
+      assert.equal(meme.getGroup('group-1').status, 'idle');
       await call('set_meme_degree', { degree: '简单' });
     });
     if (process.env.CHEESE_RENDER_TEST === '1')
@@ -537,6 +541,12 @@ test('奶酪插件隔离回归', async (t) => {
             const id = 'rank-' + i;
             members[id] = { username: '排名测试' + i, avatar };
             meme.savePlayer('group-1', id, 100 + i);
+            luck.saveUser({ ...luck.ensureUser(id), debris: 100 + i });
+            if (i < 17) {
+              const other = 'partner-' + i;
+              members[other] = { username: '伴侣' + i, avatar };
+              marriage.setFavor(marriage.createMarriage(id, other).marriageId, 100 + i);
+            }
           }
           for (const cmd of ['奶酪帮助', '奶酪帮助 工具', '奶酪帮助 素材']) {
             const guest = event(cmd);
@@ -564,12 +574,32 @@ test('奶酪插件隔离回归', async (t) => {
           const missingCard = await reply(materialHelp.commands.find((c) => c === '/奶酪缺失素材'));
           assert.ok(missingCard.commands.includes('/奶酪修复素材 识梗'));
           assert.ok(missingCard.commands.includes('/奶酪素材'));
-          const pageOne = await reply('懂王排行1');
-          assert.ok(pageOne.commands.includes('懂王排行2'));
-          const pageTwo = await reply(pageOne.commands.find((c) => c === '懂王排行2'));
-          assert.ok(pageTwo.commands.includes('懂王排行1') && pageTwo.commands.includes('懂王排行3'));
-          const last = await reply('懂王排行4');
-          assert.ok(last.commands.includes('懂王排行3') && !last.commands.includes('懂王排行5'));
+          for (const [title, lastPage] of [
+            ['懂王排行', 4],
+            ['运势财富榜', 4],
+            ['亲密排行', 3],
+          ]) {
+            const first = await reply('/' + title + ' 1');
+            assert.ok(!first.commands.includes(title + '0') && first.commands.includes(title + '2'), title);
+            let card = first;
+            for (let n = 2; n <= lastPage; n++) {
+              const next = card.commands.find((c) => c === title + n);
+              assert.ok(next, title + n);
+              card = await reply(next);
+              assert.ok(card.types.includes('Image') && card.commands.includes(title + (n - 1)), title + n);
+            }
+            assert.ok(!card.commands.includes(title + (lastPage + 1)));
+            const back = await reply(card.commands.find((c) => c === title + (lastPage - 1)));
+            assert.ok(back.commands.includes(title + lastPage));
+            const mine = await reply(first.commands.find((c) => c === title));
+            assert.ok(
+              mine.commands.includes(title + (lastPage - 1)) && !mine.commands.includes(title + lastPage),
+              title
+            );
+            const overflow = await reply('#' + title + (lastPage + 1));
+            assert.match(overflow.text, /超过页数/);
+            assert.ok(overflow.commands.includes(title + '1'));
+          }
           const settings = await reply('/奶酪设置');
           const links = settings.commands.filter((c) => c.startsWith('/奶酪设置 '));
           assert.deepEqual(
@@ -580,7 +610,7 @@ test('奶酪插件隔离回归', async (t) => {
             const detail = await reply(link);
             assert.ok(detail.types.includes('Image') && detail.commands.includes('/奶酪设置'), link);
           }
-          assert.ok(pageTwo.commands.includes('懂王排行'));
+
           const embedded = await reply('md 看图识梗 搜索图片 奶酪设置');
           assert.equal(embedded.types.filter((type) => type === 'Image').length, 1);
           assert.ok(embedded.commands.includes('mm'));
@@ -629,8 +659,15 @@ test('奶酪插件隔离回归', async (t) => {
         const imageUrl = 'data:image/png;base64,' + logo.toString('base64');
         cfg.setConfig(true, ['enabled'], 'composite_img');
         try {
+          const started = Promise.withResolvers();
+          const delayed = Promise.withResolvers();
           globalThis.fetch = async (url, init) => {
             if (String(url).startsWith('https://api.soutushenqi.com/')) {
+              if (new URLSearchParams(init.body).get('search_word') === '慢请求') {
+                started.resolve();
+                await delayed.promise;
+                return Response.json({ code: 200, data: [{ largeUrl: imageUrl, tagList: '过期' }] });
+              }
               const page = new URLSearchParams(init.body).get('page');
               const data = Array.from({ length: page === '0' ? 15 : 1 }, () => ({
                 largeUrl: imageUrl,
@@ -641,7 +678,12 @@ test('奶酪插件隔离回归', async (t) => {
             }
             return originalFetch(url, init);
           };
-          const search = await reply('搜索图片星星');
+          const stale = reply('搜索图片慢请求');
+          await started.promise;
+          const search = await reply('搜索图片星星').finally(() => delayed.resolve());
+          assert.equal((await stale).types.length, 0);
+          const saved = JSON.parse(await readFile(root + '/maskDB.json', 'utf8'));
+          assert.equal(saved[0].tagList, '星星');
           assert.ok(search.types.includes('Image'));
           const preview = await reply(search.commands[0]);
           assert.ok(preview.types.includes('Image'));
@@ -651,8 +693,12 @@ test('奶酪插件隔离回归', async (t) => {
           assert.match((await reply(preview.commands[0])).text, /已更新/);
           const previous = await reply('搜索图片第1页');
           assert.ok(previous.commands.some((c) => c.startsWith('搜索图片翻页1')));
-          const shortcut = await reply('第2页');
+          const shortcut = await reply('/第2页');
           assert.ok(shortcut.commands.some((c) => c.startsWith('搜索图片翻页0')));
+          for (const command of ['#第1页', '第2页']) {
+            const numbered = await reply(command);
+            assert.ok(numbered.types.includes('Image'), command);
+          }
           const composed = await reply('合成头像0');
           assert.ok(composed.types.includes('Image'));
           assert.ok(composed.commands.includes('混合模式'));
