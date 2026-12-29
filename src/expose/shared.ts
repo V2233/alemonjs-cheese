@@ -20,9 +20,7 @@ export interface CheeseContext {
 /** 统一鉴权 + 构造当前调用上下文 */
 export function currentUser(context: ExposeCallContext): CheeseContext {
   const root =
-    getConfigValue<
-      Record<string, { expose?: { enabled?: boolean; allowed_callers?: string[] } }>
-    >();
+    getConfigValue<Record<string, { expose?: { enabled?: boolean; allowed_callers?: string[] } }>>();
   const config = root['alemonjs-cheese']?.expose;
   const allowed = config?.allowed_callers;
   const event = getCurrentEvent();
@@ -32,15 +30,13 @@ export function currentUser(context: ExposeCallContext): CheeseContext {
     config?.enabled !== true ||
     (allowed !== undefined &&
       (!Array.isArray(allowed) ||
-        !allowed.every(
-          item => typeof item === 'string' && item.length > 0 && item.trim() === item
-        ))) ||
+        !allowed.every((item) => typeof item === 'string' && item.length > 0 && item.trim() === item))) ||
     !context.callerApp ||
     (allowed !== undefined && !allowed.includes(context.callerApp)) ||
     !event ||
     !['message.create', 'private.message.create'].includes(event.name) ||
     ![event.Platform, event.BotId, event.UserId].every(
-      value => typeof value === 'string' && value.trim().length > 0
+      (value) => typeof value === 'string' && value.trim().length > 0
     )
   ) {
     throw new ExposeError('FORBIDDEN', '当前调用方或消息身份未获奶酪插件授权');
@@ -51,7 +47,7 @@ export function currentUser(context: ExposeCallContext): CheeseContext {
     event.name === 'message.create'
       ? String(
           [event.GroupId, event.ChannelId, event.GuildId].find(
-            value => typeof value === 'string' && value.trim()
+            (value) => typeof value === 'string' && value.trim()
           ) ?? ''
         )
       : '';
@@ -101,7 +97,7 @@ export function record(properties: Record<string, ExposeValueSchema>): ExposeVal
 }
 
 export function strings(...keys: string[]): Record<string, ExposeValueSchema> {
-  return Object.fromEntries(keys.map(key => [key, stringSchema]));
+  return Object.fromEntries(keys.map((key) => [key, stringSchema]));
 }
 
 /** 底层 action 封装：鉴权 + 注入 CheeseContext */
@@ -109,11 +105,7 @@ export function action<Input, Output>(
   description: string,
   inputSchema: ExposeValueSchema,
   outputSchema: ExposeValueSchema,
-  handler: (
-    input: Input,
-    user: CheeseContext,
-    context: ExposeCallContext
-  ) => Promise<Output> | Output,
+  handler: (input: Input, user: CheeseContext, context: ExposeCallContext) => Promise<Output> | Output,
   effect: 'read' | 'write' = 'read'
 ) {
   return Expose.action<Input, Output>({
@@ -139,10 +131,7 @@ export function query<Input>(
   return action(
     description,
     inputSchema,
-    object({ status: { type: 'string', enum: ['success'] }, text: { type: 'string' } }, [
-      'status',
-      'text',
-    ]),
+    object({ status: { type: 'string', enum: ['success'] }, text: { type: 'string' } }, ['status', 'text']),
     async (input: Input, user) => ({
       status: 'success' as const,
       text: await handler(input, user),
@@ -156,11 +145,7 @@ export function dataQuery<Input, Output>(
   description: string,
   inputSchema: ExposeValueSchema,
   dataSchema: ExposeValueSchema,
-  handler: (
-    input: Input,
-    user: CheeseContext,
-    context: ExposeCallContext
-  ) => Promise<Output> | Output,
+  handler: (input: Input, user: CheeseContext, context: ExposeCallContext) => Promise<Output> | Output,
   effect: 'read' | 'write' = 'read'
 ) {
   return action(

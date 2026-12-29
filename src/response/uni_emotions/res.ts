@@ -1,80 +1,18 @@
-import { useErrorContext } from '@src/hooks/error';
-import { sendAtImage, sendAtText } from '@src/hooks/send';
-import { Pictures } from '@src/image/index';
-import type { IEmoDetail } from '@src/types/emotion';
-import { createMD5 } from '@src/utils/index';
-import { toMarkdown } from '@src/utils/marked';
-import { assetsPath, port } from '@src/utils/server';
+import Cfg from '@src/app/config';
+import { cacheMask, pngsList, reqPngList } from '@src/features/uni_emotions/service';
+import { useErrorContext } from '@src/infrastructure/platform/error';
+import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { Pictures } from '@src/infrastructure/render/index';
+import type { IEmoDetail } from '@src/features/uni_emotions/types';
+import { toMarkdown } from '@src/features/markdown/service';
 import { ResultCode, useEvent, useMention } from 'alemonjs';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
-import { join } from 'path';
 
-import { pluginInfo } from '../../package';
-import { mixMode } from './utils/mixMode';
-
-const cachePath = join(assetsPath, 'cache');
-if (!existsSync(cachePath)) mkdirSync(cachePath, { recursive: true });
-
-const maskDataPath = join(pluginInfo.DATA_PATH, 'maskDB.json');
-if (!existsSync(maskDataPath)) writeFileSync(maskDataPath, JSON.stringify([]), 'utf-8');
+import { mixMode } from '@src/features/uni_emotions/utils/mixMode';
 
 let pageNo = 0;
 let curKeyword = '星星';
-let pageSize = 15;
+const pageSize = 15;
 let mixBlendMode = 'overlay';
-let pngsList: Array<any> = JSON.parse(readFileSync(maskDataPath, 'utf8'));
-// let cd: NodeJS.Timeout | null = null
-
-/**
- * 获取png列表
- */
-const reqPngList = async (keyword = '星星', pageNo = 0, pageSize = 10) => {
-  const url = 'https://api.soutushenqi.com/api/v1/avoid_cut/list';
-
-  const headers = {
-    'Content-Type': 'application/x-www-form-urlencoded',
-    'User-Agent':
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36',
-  };
-
-  const params = new URLSearchParams({
-    product_id: '53',
-    version_code: '1353',
-    loose: 'false',
-    page: '' + pageNo,
-    page_size: '' + pageSize,
-    search_word: keyword,
-    scene_type: '13',
-    sort_type: '-1',
-    is_large_scale: '-1',
-    sign: 'C2BF293219CCE23A63E24CBFC4BCEF40',
-  });
-
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: headers,
-    body: params.toString(),
-  });
-
-  const result = await res.json();
-
-  return result.code == 200 ? result.data : [];
-};
-
-/**
- * 获取png
- * @returns
- */
-const reqPng = async (id = 0) => {
-  if (!pngsList[id]) {
-    return '';
-  }
-  const url = pngsList[id].largeUrl;
-  const res2 = await fetch(url);
-  const imgData = Buffer.from(await res2.arrayBuffer()).toString('base64');
-  return 'data:image/png;base64,' + imgData;
-};
-
 const getHybridTip = () => {
   return mixMode
     .map((item, index) => `${index + 1}. **${item.desc}**\`\`\`${item.name}\`\`\`：${item.detail}`)
@@ -83,19 +21,20 @@ const getHybridTip = () => {
 
 export default async () => {
   const [event, next] = useEvent({
-    regular: /头像合成帮助|搜索图片|获取图片(.*)|混合模式(.*)|合成头像(.*)/,
     selects: ['message.create', 'private.message.create'],
   });
 
-  if (!event.match.regular || !event.match.selects) {
+  if (!event.match.selects) {
     next();
     return;
   }
 
   await useErrorContext(async () => {
-    await sendAtText('暂不可用~');
-    next();
-    return;
+    if (Cfg.getConfig('composite_img').enabled !== true) {
+      await sendAtText('暂不可用~');
+      next();
+      return;
+    }
     // 被At的人
     const [mention] = useMention(event.current);
     const botSelf = await mention.findOne({ IsBot: false });
@@ -107,8 +46,7 @@ export default async () => {
           data: {
             title: '图片合成混合模式设置',
             html: await toMarkdown(
-              `## 发送\`\`\`混合模式+序号\`\`\`更改混合模式\n>当前模式：${mixBlendMode}\n` +
-                getHybridTip()
+              `## 发送\`\`\`混合模式+序号\`\`\`更改混合模式\n>当前模式：${mixBlendMode}\n` + getHybridTip()
             ),
           },
         });
@@ -120,7 +58,7 @@ export default async () => {
         }
       } else {
         const id = Number(event.current.MessageText.replace(/.*混合模式/, ''));
-        if (id < 1 || id > mixMode.length) {
+        if (!Number.isInteger(id) || id < 1 || id > mixMode.length) {
           await sendAtText('序号不对呢~');
           return;
         } else {
@@ -146,9 +84,7 @@ export default async () => {
     if (/搜索图片(.*)/.test(event.current.MessageText)) {
       curKeyword = event.current.MessageText.replace(/.*搜索图片/, '') ?? curKeyword;
 
-      pngsList = await reqPngList(curKeyword, pageNo, pageSize);
-
-      writeFileSync(maskDataPath, JSON.stringify(pngsList), 'utf-8');
+      await reqPngList(curKeyword, pageNo, pageSize);
 
       const pics: IEmoDetail[] = [];
 
@@ -181,14 +117,14 @@ export default async () => {
       // },30 * 1000)
     }
 
-    let match: RegExpMatchArray | null = null;
+    let match: RegExpMatchArray | null;
 
     if ((match = event.current.MessageText.match(/获取图片(\d+)/))) {
       const id = Number(match[1]);
-      if (id < 0 || id >= pageSize) {
-        await sendAtText(`发送0~${pageSize - 1}`);
+      if (id < 0 || id >= pngsList.length) {
+        return await sendAtText(`发送0~${pageSize - 1}`);
       }
-      let url = pngsList[id].largeUrl;
+      const url = pngsList[id].largeUrl;
 
       const res = await fetch(url);
       const maskBuffer = Buffer.from(await res.arrayBuffer());
@@ -197,21 +133,15 @@ export default async () => {
 
     if ((match = event.current.MessageText.match(/合成头像(\d+)/))) {
       const id = Number(match[1]);
-      if (id < 0 || id >= pageSize) {
-        await sendAtText(`发送0~${pageSize - 1}`);
+      if (id < 0 || id >= pngsList.length) {
+        return await sendAtText(`发送0~${pageSize - 1}`);
       }
       let url = pngsList[id].largeUrl;
 
       const res = await fetch(url);
       const maskBuffer = Buffer.from(await res.arrayBuffer());
 
-      const maskMd5 = await createMD5(maskBuffer);
-      const maskPngPath = join(cachePath, maskMd5 + '.png');
-      if (!existsSync(maskPngPath)) {
-        writeFileSync(maskPngPath, maskBuffer, 'utf-8');
-      }
-      url = `http://127.0.0.1:${port}/cache/${maskMd5}.png`;
-
+      url = await cacheMask(maskBuffer);
       const img = await Pictures('makeEmo', {
         data: {
           originUrl:

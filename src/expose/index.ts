@@ -1,11 +1,11 @@
 import { Expose } from 'alemonjs';
 import pkgJson from 'alemonjs-cheese/package' with { type: 'json' };
 
-import { helpActions } from './help';
-import { luckActions } from './luck';
-import { marryActions } from './marry';
-import { memeActions } from './meme';
-import { settingActions } from './setting';
+import { helpActions } from '@src/expose/help';
+import { luckActions } from '@src/expose/luck';
+import { marryActions } from '@src/expose/marry';
+import { memeActions } from '@src/expose/meme';
+import { settingActions } from '@src/expose/setting';
 
 export const cheeseExpose = Expose.create().provide({
   name: 'cheese',

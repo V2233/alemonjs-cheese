@@ -39,9 +39,7 @@ const PUBLIC_PATH = join(ROOT_PATH, 'public');
 const ROOT_NAME = basename(ROOT_PATH);
 
 // 插件包信息
-const pluginPackageObj = JSON.parse(
-  readFileSync(join(ROOT_PATH, 'package.json'), 'utf8')
-) as pluginType;
+const pluginPackageObj = JSON.parse(readFileSync(join(ROOT_PATH, 'package.json'), 'utf8')) as pluginType;
 
 // data输出目录
 const DATA_PATH = join(WORK_PATH, '.data', 'alemonjs-cheese');

@@ -1,4 +1,5 @@
-import Cfg from '../utils/config';
+import { updateSetting } from '@src/features/setting/service';
+import Cfg from '@src/app/config';
 import {
   dataQuery,
   emptyInput,
@@ -7,7 +8,7 @@ import {
   record,
   requireMaster,
   stringSchema,
-} from './shared';
+} from '@src/expose/shared';
 
 export const settingActions = {
   get_settings: dataQuery(
@@ -26,8 +27,8 @@ export const settingActions = {
     }),
     (_input, user) => {
       requireMaster(user);
-      const items = Cfg.description.flatMap(cfg =>
-        cfg.value.map(prop => ({
+      const items = Cfg.description.flatMap((cfg) =>
+        cfg.value.map((prop) => ({
           parent: cfg.key,
           key: prop.prop,
           title: prop.title,
@@ -38,25 +39,26 @@ export const settingActions = {
     }
   ),
   update_setting: query(
-    '管理员修改奶酪配置；key 为设置项 prop，value 为字符串，内部按原类型转换',
+    '管理员修改奶酪配置；parent 指定配置组，key 为设置项 prop，value 为字符串。同名项请指定 parent',
     object(
-      { key: { ...stringSchema, minLength: 1 }, value: { ...stringSchema, maxLength: 2000 } },
+      {
+        parent: { ...stringSchema, minLength: 1 },
+        key: { ...stringSchema, minLength: 1 },
+        value: { ...stringSchema, maxLength: 2000 },
+      },
       ['key', 'value']
     ),
-    (input: any, user) => {
+    (input: { parent?: string; key: string; value: string }, user) => {
       requireMaster(user);
-      const cfg = Cfg.description.find(c => c.value.some(p => p.prop === input.key));
-      const prop = cfg?.value.find(p => p.prop === input.key);
+      const cfg = Cfg.description.find(
+        (c) =>
+          (input.parent === undefined || input.parent === c.key) && c.value.some((p) => p.prop === input.key)
+      );
+      const prop = cfg?.value.find((p) => p.prop === input.key);
       if (!cfg || !prop) throw new Error('未找到该配置项');
-      const raw = prop.value;
-      const value =
-        typeof raw === 'number'
-          ? Number(input.value)
-          : typeof raw === 'boolean'
-            ? input.value === 'true'
-            : input.value;
+      const value = updateSetting(cfg.key, prop.prop, input.value);
       Cfg.setConfig(value, [prop.prop], cfg.key);
-      return `已更新 ${cfg.key}.${prop.prop} = ${String(value)}`;
+      return prop.prop === 'api_key' ? '已更新 AI 密钥' : `已更新 ${cfg.key}.${prop.prop} = ${String(value)}`;
     },
     'write'
   ),

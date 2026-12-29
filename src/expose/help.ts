@@ -1,5 +1,5 @@
-import Cfg from '../utils/config';
-import { emptyInput, query } from './shared';
+import Cfg from '@src/app/config';
+import { emptyInput, query } from '@src/expose/shared';
 
 export const helpActions = {
   get_help: query('查询奶酪插件功能入口与帮助（等同于“奶酪帮助”）', emptyInput, () => {

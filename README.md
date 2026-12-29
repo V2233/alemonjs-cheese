@@ -1,38 +1,35 @@
-# 奶酪插件
+# 奶酪插件 · alemonjs-cheese
 
-## 安装
+ALemonJS 群聊娱乐插件。群里发送 `奶酪帮助` 查看菜单，发送 `今日运势` 抽签、`看图识梗` 开一局抢答，或用 `娶群友` 随机匹配伴侣。
 
-alemonjs目录下安装依赖：
+| 我想做什么 | 从这里开始 |
+| --- | --- |
+| 查指令、积分、碎片和亲密度规则 | [玩家指南](docs/player.md) |
+| 安装插件、设置主题、备份或升级 | [管理员手册](docs/admin.md) |
+| 让 AgentLink 调用奶酪 | [Expose 接入与 14 个动作](docs/expose.md) |
+| 运行源码、添加玩法、执行测试 | [开发与验收](docs/development.md) |
 
-```sh
-yarn add alemonjs-cheese -W
-```
+## 快速安装
 
-或
+本文对应本仓库当前源码。包版本仍为 `1.1.6`，已发布的同版本包可能与当前源码不同。要运行本次重构，请按[源码开发步骤](docs/development.md)构建。
 
-```sh
-git clone --depth=1 -b release https://github.com/V2233/alemonjs-cheese ./packages/alemonjs-cheese
-```
+使用已发布的插件时，在 ALemonJS 机器人项目中运行 `yarn add alemonjs-cheese`。如果在 Yarn Classic 工作区根目录安装，可加 `-W`。当前源码要求宿主提供 `alemonjs@^2.1.145`。
 
-## 配置
-
-在alemon.config.yaml添加：
+将插件追加到宿主 `alemon.config.yaml` 的 `apps`，保留已有插件和其他设置。
 
 ```yaml
 apps:
-  - 'alemonjs-cheese'
+  - alemonjs-cheese
 ```
 
+启动或重启机器人，确认日志中出现 `[alemonjs-cheese] Loaded successfully!`。发送 `奶酪帮助` 检查图片回复，再发 `今日运势` 验证数据读写。
 
-## 功能
+## 功能状态
 
-- 发送```奶酪帮助```查看
-- 可快捷自定义UI主题，支持light|dark|自定义模式切换
-- 今日运势本地升级版
-- 看图识梗竞答
-- 娶群友升级版
-- 万能头像表情图制作
+| 状态 | 功能 |
+| --- | --- |
+| 默认可用 | 今日运势、看图识梗、娶群友、自定义帮助、Markdown 和 Mermaid 转图、聊天设置 |
+| 需要配置 | Web 管理页需要宿主端口。Expose 需要授权。头像合成默认暂停，启用后依赖外部图库 |
+| 未开放 | AI 应答、职业、商店、经济系统、子女玩法。保留的配置或数据表不代表这些玩法已开放 |
 
-## 版本
-
-- 1.1.0 数据库重构
+升级时保留机器人原工作目录下的 `.data/alemonjs-cheese/`。请先阅读[数据与升级说明](docs/admin.md#数据与升级)。

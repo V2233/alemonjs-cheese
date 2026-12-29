@@ -1,23 +1,23 @@
-import { useErrorContext } from '@src/hooks/error';
-import { sendAtImage, sendAtText } from '@src/hooks/send';
-import { Pictures } from '@src/image/index';
-import Cfg from '@src/utils/config';
-import { sleep } from '@src/utils/index';
+import { updateSetting } from '@src/features/setting/service';
+import { useErrorContext } from '@src/infrastructure/platform/error';
+import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { Pictures } from '@src/infrastructure/render/index';
+import Cfg from '@src/app/config';
+import { sleep } from '@src/shared/utils/index';
 import { useEvent } from 'alemonjs';
 
 export default async () => {
   const [event, next] = useEvent({
-    regular: /奶酪设置/,
     selects: ['message.create', 'private.message.create'],
   });
 
-  if (!event.match.regular || !event.match.selects) {
+  if (!event.match.selects) {
     next();
     return;
   }
 
   await useErrorContext(async () => {
-    let txt = event.current.MessageText.replace(/.*奶酪设置/, '');
+    const txt = event.current.MessageText.replace(/.*奶酪设置/, '');
     if (!txt) {
       const img = await Pictures('setting', {
         data: Cfg.description,
@@ -37,42 +37,13 @@ export default async () => {
       return;
     }
 
-    const cfgs = Cfg.description;
-
-    const regArr: string[] = [];
-    const cfgParents: string[] = [];
-    const cfgKeys: string[] = [];
-    const cfgTypes: string[] = [];
-
-    cfgs.forEach(cfg => {
-      cfg.value.forEach(prop => {
-        regArr.push(prop.title);
-        cfgParents.push(cfg.key);
-        cfgKeys.push(prop.prop);
-        cfgTypes.push(typeof prop.value);
-      });
-    });
-
-    const reg = new RegExp(`奶酪设置(${regArr.join('|')})(.*)`);
-    let match = event.current.MessageText.match(reg);
-    if (match) {
-      let i = regArr.findIndex(item => item === match[1]);
-      if (match[2] != '') {
-        switch (cfgTypes[i]) {
-          case 'string':
-            Cfg.setConfig(match[2], [cfgKeys[i]], cfgParents[i]);
-            break;
-          case 'number':
-            Cfg.setConfig(Number(match[2]), [cfgKeys[i]], cfgParents[i]);
-            break;
-          case 'boolean':
-            Cfg.setConfig(match[2] == 'true' ? true : false, [cfgKeys[i]], cfgParents[i]);
-            break;
-          default:
-        }
-      }
-    } else {
-      await sendAtText(`未找到关键字，请重新设置!`);
+    const field = Cfg.description
+      .flatMap((group) => group.value.map((prop) => ({ group: group.key, ...prop })))
+      .find((prop) => txt.startsWith(prop.title));
+    if (!field) await sendAtText('未找到关键字，请重新设置!');
+    else {
+      const raw = txt.slice(field.title.length);
+      if (raw) Cfg.setConfig(updateSetting(field.group, field.prop, raw), [field.prop], field.group);
     }
 
     await sleep(500);

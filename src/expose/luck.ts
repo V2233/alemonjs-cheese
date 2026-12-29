@@ -1,6 +1,8 @@
-import { ensureUser, getAllUserIds, getGroupRank } from '../response/luck/utils/db';
-import { fortuneList, lots } from '../response/luck/utils/fortune';
-import LuckHandler from '../response/luck/utils/handler';
+import { useEventStore } from '@src/infrastructure/state/index';
+import { todayLuck } from '@src/features/luck/service';
+import { ensureUser, getGroupRank } from '@src/features/luck/store';
+import { fortuneList } from '@src/features/luck/rules';
+import LuckHandler from '@src/features/luck/handler';
 import {
   array,
   dataQuery,
@@ -10,7 +12,7 @@ import {
   requireGroup,
   strings,
   stringSchema,
-} from './shared';
+} from '@src/expose/shared';
 
 const luckSchema = record({
   ...strings('summary', 'sign', 'unsign', 'luckyStar', 'starColor'),
@@ -31,14 +33,8 @@ export const luckActions = {
     emptyInput,
     luckSchema,
     async (_input, user) => {
-      // 复用你 response/luck 的业务：ensureUser -> 抽签 -> saveUser -> 返回结构化
-      // 这里给出与现有 handler 对齐的返回字段
-      const u = ensureUser(user.userId);
-      // TODO: 调你现有抽签逻辑（见下方“缺什么”第 1 条），这里只示范结构
-      const last = u.list[u.list.length - 1];
-      const luck = last ? fortuneList[last.id] : fortuneList[0];
+      const { luck, debris } = todayLuck(user.userId);
       const starCount = luck.stars;
-      const luckyData = LuckHandler.luckySummary(starCount, lots);
 
       return {
         summary: luck.summary,
@@ -47,7 +43,7 @@ export const luckActions = {
         stars: starCount,
         luckyStar: LuckHandler.luckyStar(starCount),
         starColor: LuckHandler.starsColor(starCount),
-        debris: u.debris,
+        debris,
       };
     },
     'write'
@@ -58,7 +54,7 @@ export const luckActions = {
     record({ list: array(historyItemSchema), averageStars: numberSchema }),
     async (_input, user) => {
       const u = ensureUser(user.userId);
-      const list = u.list.map(item => ({
+      const list = u.list.map((item) => ({
         id: item.id,
         ts: item.ts,
         summary: fortuneList[item.id]?.summary ?? '',
@@ -74,8 +70,7 @@ export const luckActions = {
     record({ list: array(record({ userId: stringSchema, debris: numberSchema })) }),
     async (_input, user) => {
       requireGroup(user);
-      // 简化：直接全量取，response 层再做群成员交集
-      const ids = getAllUserIds();
+      const ids = Object.keys((await useEventStore().getGroup())?.members ?? {});
       return { list: getGroupRank(ids) };
     }
   ),

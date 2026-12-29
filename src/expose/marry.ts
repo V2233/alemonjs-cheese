@@ -1,9 +1,7 @@
-import {
-  divorce,
-  findMarriageByUser,
-  listMarriagesByFavor,
-} from '../response/marry/service/marriage';
-import { getPartner } from '../response/marry/utils/pair';
+import { matchPartner } from '@src/features/marry/service/match';
+import { useEventStore } from '@src/infrastructure/state/index';
+import { divorce, findMarriageByUser, listMarriagesByFavor } from '@src/features/marry/service/marriage';
+import { getPartner } from '@src/features/marry/utils/pair';
 import {
   array,
   dataQuery,
@@ -13,7 +11,7 @@ import {
   record,
   requireGroup,
   stringSchema,
-} from './shared';
+} from '@src/expose/shared';
 
 export const marryActions = {
   start_marry: dataQuery(
@@ -22,10 +20,13 @@ export const marryActions = {
     record({ success: numberSchema, partnerId: stringSchema, message: stringSchema }),
     async (_input, user) => {
       requireGroup(user);
-      // 注意：随机抽人需要群成员列表，expose 层拿不到 store.getGroup() 的同步结果
-      // 建议 response 层把“随机单身成员”逻辑抽成可注入成员列表的纯函数
-      // TODO: 见末尾“缺什么”第 3 条
-      return { success: 0, partnerId: '', message: '需在 response 层发起' };
+      const group = await useEventStore().getGroup();
+      const { status, partner } = matchPartner(user.userId, Object.keys(group?.members ?? {}));
+      return {
+        success: status === 'created' ? 1 : 0,
+        partnerId: partner,
+        message: { existing: '已有对象', empty: '群里没有可匹配的单身成员', created: '匹配成功' }[status],
+      };
     },
     'write'
   ),
@@ -56,7 +57,7 @@ export const marryActions = {
     async (input: { page?: number }) => {
       const all = listMarriagesByFavor();
       const page = input.page ?? 1;
-      const slice = all.slice((page - 1) * 25, page * 25).map(m => ({
+      const slice = all.slice((page - 1) * 25, page * 25).map((m) => ({
         marriageId: m.marriageId,
         spouseA: m.spouseA,
         spouseB: m.spouseB,

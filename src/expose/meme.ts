@@ -1,4 +1,5 @@
-import { ensureGroup, getGroup, getGroupScoreRank } from '../response/meme/utils/db';
+import { startQuestion, setDifficulty } from '@src/features/meme/service';
+import { getGroupScoreRank } from '@src/features/meme/store';
 import {
   array,
   dataQuery,
@@ -9,7 +10,7 @@ import {
   record,
   requireGroup,
   stringSchema,
-} from './shared';
+} from '@src/expose/shared';
 
 export const memeActions = {
   start_meme: dataQuery(
@@ -25,14 +26,11 @@ export const memeActions = {
     }),
     async (_input, user) => {
       requireGroup(user);
-      ensureGroup(user.guildId, { degree: 6, cd: 60 });
-      const group = getGroup(user.guildId)!;
-      // TODO: 复用 response/meme 的 getQs 逻辑；这里给出返回结构
-      // 注意：answerIndex 是否返回给 agent 由你决定；若不想让 agent 知道答案，可不返回
+      const { group, mixedAns, imageUrl } = startQuestion(user.guildId);
       return {
         questionId: group.id,
-        imageUrl: `apps/geng/question/${group.id}.png`,
-        choices: [],
+        imageUrl,
+        choices: mixedAns.map((item) => item.title),
         answerIndex: group.ans,
         timeoutSeconds: group.cd,
         difficulty: String(group.degree),
@@ -52,10 +50,9 @@ export const memeActions = {
   set_meme_degree: query(
     '设置当前群聊的识梗难度（简单/一般/困难/地狱）',
     object({ degree: { type: 'string', enum: ['简单', '一般', '困难', '地狱'] } }, ['degree']),
-    async (input, user) => {
+    async (input: { degree: string }, user) => {
       requireGroup(user);
-      const map = { 简单: 4, 一般: 6, 困难: 8, 地狱: 12 } as const;
-      // TODO: 调你 db 里的 updateGroupField(user.guildId, 'degree', map[input.degree])
+      setDifficulty(user.guildId, input.degree);
       return `已将识梗难度设置为 ${input.degree}`;
     },
     'write'

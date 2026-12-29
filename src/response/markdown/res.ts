@@ -1,22 +1,12 @@
-import { useErrorContext } from '@src/hooks/error';
-import { sendAtImage, sendAtText } from '@src/hooks/send';
-import { Pictures } from '@src/image/index';
+import { useErrorContext } from '@src/infrastructure/platform/error';
+import { sendAtImage, sendAtText } from '@src/infrastructure/platform/send';
+import { Pictures } from '@src/infrastructure/render/index';
 import { pluginInfo } from '@src/package';
-import Cfg from '@src/utils/config';
-import { toMarkdown, toMermaid } from '@src/utils/marked';
+import Cfg from '@src/app/config';
+import { toMarkdown, toMermaid } from '@src/features/markdown/service';
 import { useEvent } from 'alemonjs';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-
-// const mermaidScript = (text: string) => `
-// <pre class="mermaid">
-//   ${text}
-// </pre>
-// <script type="module">
-//   import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
-//   mermaid.initialize({ startOnLoad: true });
-// </script>
-// `;
 
 export default async () => {
   const [event, next] = useEvent({
@@ -30,8 +20,7 @@ export default async () => {
   await useErrorContext(async () => {
     if (/^(\/|#)?md(.*)$/.test(event.current.MessageText)) {
       let mdText = event.current.MessageText.replace(/md/, '');
-      if (!mdText)
-        mdText = readFileSync(join(pluginInfo.PUBLIC_PATH, 'apps', 'md', 'test.md'), 'utf-8');
+      if (!mdText) mdText = readFileSync(join(pluginInfo.PUBLIC_PATH, 'apps', 'md', 'test.md'), 'utf-8');
 
       const img = await Pictures('markdown', {
         data: {
@@ -49,10 +38,9 @@ export default async () => {
 
     if (/^(\/|#)?mm(.*)$/.test(event.current.MessageText)) {
       let mdText = event.current.MessageText.replace(/mm/, '');
-      ((mdText = mdText
+      mdText = mdText
         ? mdText
-        : `graph\n   accTitle: My title here\n   accDescr: My description here\n   A-->B`),
-        'svg');
+        : `graph\n   accTitle: My title here\n   accDescr: My description here\n   A-->B`;
 
       const cfg = Cfg.getConfig('mermaid');
       if (cfg.use_theme) {
