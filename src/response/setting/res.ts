@@ -49,7 +49,7 @@ export default async () => {
     }
 
     if (!event.current.IsMaster) {
-      await sendAtText('请找主人进行设置~');
+      await sendAtText('请找主人进行设置~', { buttons: [[['设置目录', '/奶酪设置']]] });
       next();
       return;
     }
@@ -57,17 +57,15 @@ export default async () => {
     const field = Cfg.description
       .flatMap((group) => group.value.map((prop) => ({ group: group.key, ...prop })))
       .find((prop) => txt.startsWith(prop.title));
-    if (!field) await sendAtText('未找到关键字，请重新设置!');
-    else {
-      const raw = txt.slice(field.title.length);
-      if (raw) Cfg.setConfig(updateSetting(field.group, field.prop, raw), [field.prop], field.group);
-    }
+    if (!field)
+      return sendAtText('未找到设置项，请查看设置目录。', { buttons: [[['设置目录', '/奶酪设置']]] });
+    const raw = txt.slice(field.title.length);
+    if (raw) Cfg.setConfig(updateSetting(field.group, field.prop, raw), [field.prop], field.group);
 
     await sleep(500);
 
     await show(
-      pages.find((p) => p.group.value.some((v) => v.prop === field?.prop && p.group.key === field.group))
-        ?.name
+      pages.find((p) => p.group.value.some((v) => v.prop === field.prop && p.group.key === field.group))?.name
     );
   });
 };

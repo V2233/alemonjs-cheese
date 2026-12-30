@@ -15,12 +15,26 @@ const back: Buttons = [
     ['检查素材', '/奶酪检查素材'],
   ],
 ];
+function showStatus(results: string[], buttons: Buttons) {
+  const packs = keys.map((key) => ({ ...status(key), ...(busy(key) ? { source: '处理中' } : {}) }));
+  const data = { packs, cache: (cacheSize() / 1048576).toFixed(2), missing: missing.size, results };
+  return sendCard({
+    image: Pictures('materials', { data }),
+    fallback: [
+      ...results,
+      ...packs.map((p) => p.title + ' ' + p.source + ' ' + p.count + '/' + p.total + ' 张'),
+      '缓存 ' + data.cache + ' MiB · 缺失 ' + data.missing + ' 条',
+    ].join('\n'),
+    buttons,
+  });
+}
 const confirmations = new Map<string, { command: string; until: number; token: string }>();
 export default async () => {
   const [event] = useEvent({ selects: ['message.create', 'private.message.create'] });
   await useErrorContext(async () => {
     const e = event.current;
-    if (!e.IsMaster) return sendAtText('仅机器人主人可以管理素材。');
+    if (!e.IsMaster)
+      return sendAtText('仅机器人主人可以管理素材。', { buttons: [[['素材帮助', '/奶酪帮助 素材']]] });
     const text = e.MessageText.replace(/^[#/]?奶酪/, '').trim();
     const identity = JSON.stringify([e.Platform, e.BotId, e.GuildId, e.UserId]);
     const confirm = text.match(/^确认素材操作 ([a-f0-9-]+)$/);
@@ -75,15 +89,9 @@ export default async () => {
       );
     }
     if (text === '素材' || text === '素材状态') {
-      const packs = keys.map((key) => ({ ...status(key), ...(busy(key) ? { source: '处理中' } : {}) }));
-      const data = { packs, cache: (cacheSize() / 1048576).toFixed(2), missing: missing.size };
-      return sendCard({
-        image: Pictures('materials', { data }),
-        fallback: [
-          ...packs.map((p) => p.title + ' ' + p.source + ' ' + p.count + '/' + p.total + ' 张'),
-          '缓存 ' + data.cache + ' MiB · 缺失 ' + data.missing + ' 条',
-        ].join('\n'),
-        buttons: [
+      return showStatus(
+        [],
+        [
           [
             ['安装识梗', '/奶酪安装素材 识梗'],
             ['安装运势', '/奶酪安装素材 运势'],
@@ -104,8 +112,8 @@ export default async () => {
             ['卸载识梗', '/奶酪卸载素材 识梗'],
             ['卸载运势', '/奶酪卸载素材 运势'],
           ],
-        ],
-      });
+        ]
+      );
     }
     const match = text.match(/^(安装|更新|检查|修复)素材\s*(全部|识梗|运势)?$/);
     if (!match || (!match[2] && match[1] === '安装'))
@@ -116,7 +124,8 @@ export default async () => {
     const selected = keys.filter((k) => !match[2] || match[2] === '全部' || labels[k] === match[2]);
     if (action !== '检查')
       await sendAtText(
-        '正在' + action + selected.map((k) => labels[k]).join('、') + '素材。\n完成后将自动校验。'
+        '正在' + action + selected.map((k) => labels[k]).join('、') + '素材。\n完成后将自动校验。',
+        { buttons: [[['素材状态', '/奶酪素材']]] }
       );
     const lines: string[] = [];
     for (const key of selected) {
@@ -132,6 +141,6 @@ export default async () => {
         );
       }
     }
-    await sendAtText(lines.join('\n'), { buttons: back });
+    await showStatus(lines, back);
   });
 };

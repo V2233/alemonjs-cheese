@@ -69,9 +69,6 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
               </div>
             ))}
           </div>
-          <div className="cc-note cc-center">
-            {d.tip.includes('按钮') ? '点击下方按钮或回复序号，如 /0' : '回复选项序号，如 /0'}
-          </div>
         </Section>
       ) : (
         <div

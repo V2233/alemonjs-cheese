@@ -10,7 +10,7 @@ interface Sign {
 }
 interface Fortune extends Sign {
   luckData: Sign & { luckyCharm: string };
-  tip: string;
+
   avator: string;
   name?: string;
   starCount: number;
@@ -98,9 +98,6 @@ export default function TodayLuck({ data: d }: { data: Fortune; theme?: string }
               </div>
             </>
           )}
-          <p className="cc-caption" style={{ whiteSpace: 'pre-line' }}>
-            {d.tip}
-          </p>
         </div>
       </Section>
     </CardPage>

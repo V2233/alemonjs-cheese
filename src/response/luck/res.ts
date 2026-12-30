@@ -38,14 +38,14 @@ export default async () => {
 
   await useErrorContext(async () => {
     if (event.current.IsPrivate) {
-      await sendAtText('请在群聊发送！');
+      await sendAtText('请在群聊发送！', { buttons: [[['运势帮助', '/奶酪帮助 运势']]] });
       return;
     }
 
     // 手动刷新
     if (/^(\/|#)?刷新运势$/.test(event.current.MessageText) && event.current.IsMaster) {
       resetAllTested();
-      await sendAtText('刷新成功！');
+      await sendAtText('刷新成功！', { buttons: [overview] });
       next();
       return;
     }
@@ -53,7 +53,7 @@ export default async () => {
     // ============ 运势财富榜 ============
     if (/^(\/|#)?运势财富榜(.*)/.test(event.current.MessageText)) {
       if (!event.current.GuildId) {
-        await sendAtText('仅在群聊可用！');
+        await sendAtText('仅在群聊可用！', { buttons: [[['运势帮助', '/奶酪帮助 运势']]] });
         return;
       }
 
@@ -170,7 +170,10 @@ export default async () => {
           return;
         }
         if (user.debris < 7) {
-          await sendAtText(`改命需要 7 个命运碎片。\n当前有 ${user.debris} 个，还差 ${7 - user.debris} 个。`);
+          await sendAtText(
+            `改命需要 7 个命运碎片。\n当前有 ${user.debris} 个，还差 ${7 - user.debris} 个。`,
+            { buttons: [overview] }
+          );
           return;
         }
         luckList = betterFortunes(fortuneList[user.list.at(-1)!.id].stars);
@@ -188,7 +191,8 @@ export default async () => {
           await sendAtText(
             effect === '祝福'
               ? '祝福剩余 0 次。\n抽到 7 星可获得祝福机会。'
-              : '诅咒剩余 0 次。\n抽到 0 星或 7 星可获得诅咒机会。'
+              : '诅咒剩余 0 次。\n抽到 0 星或 7 星可获得诅咒机会。',
+            { buttons: [overview] }
           );
           return;
         }
@@ -228,20 +232,21 @@ export default async () => {
         bgUrl,
       };
 
+      const nextStep = user.debris >= 7 ? '可发送 /逆天改命 换一签。' : '明天再来收集碎片吧。';
       let mixText: string;
       if (starCount == 7) {
         const { blessNums, curseNums } = user;
         if ((blessNums && blessNums > 0) || (curseNums && curseNums > 0)) {
-          mixText = `恭喜你成为运气王！\n/祝福@群友  剩余 ${blessNums || 0} 次\n/诅咒@群友  剩余 ${curseNums || 0} 次`;
+          mixText = `/祝福@群友  剩余 ${blessNums || 0} 次\n/诅咒@群友  剩余 ${curseNums || 0} 次`;
         } else {
-          mixText = `今天的运气王是你！\n祝福和诅咒次数已用完。`;
+          mixText = `祝福和诅咒次数已用完。`;
         }
       } else if (starCount == 0) {
         const curseNums = user.curseNums;
         if (curseNums && curseNums > 0) {
-          mixText = `今天抽到了大凶，别灰心！\n/诅咒@群友  剩余 ${curseNums} 次`;
+          mixText = `/诅咒@群友  剩余 ${curseNums} 次`;
         } else {
-          mixText = `今天抽到了大凶，明天再试试吧。`;
+          mixText = `明天再来抽一签吧。`;
         }
       } else {
         if (user.isTested) {
@@ -250,25 +255,25 @@ export default async () => {
             const animation = resolveMaterial('luck', luckyData.luckyCharm + '.gif');
             if (animation) {
               try {
-                await sendAtImage(readFileSync(animation));
+                await sendAtImage(readFileSync(animation), { buttons: [[['运势帮助', '/奶酪帮助 运势']]] });
                 await sleep(15000);
               } catch {
                 logger.warn('[cheese] 运势动画不可用，继续发送结果');
               }
             }
           } else {
-            mixText = `今天的碎片已经领过啦。\n集满 7 个可发送 /逆天改命`;
+            mixText = `今天的碎片已经领过啦。\n${nextStep}`;
           }
         } else {
-          mixText = `获得 ${addDebris} 个命运碎片！\n集满 7 个可发送 /逆天改命`;
+          mixText = `获得 ${addDebris} 个命运碎片！\n${nextStep}`;
         }
       }
 
       if (/诅咒/.test(event.current.MessageText)) {
-        mixText = `诅咒成功！对方今日运势变为 0 星。`;
+        mixText = `诅咒已生效。`;
       }
       if (/祝福/.test(event.current.MessageText)) {
-        mixText = `祝福成功！对方今日运势升至 7 星。`;
+        mixText = `祝福已生效。`;
       }
 
       const data = {
@@ -276,15 +281,18 @@ export default async () => {
         name: (atUser || event.current).UserName || strUser,
         debris: user.debris,
         luckData: luckyData,
-        tip: `${mixText}\n碎片余额：${user.debris} 个`,
       };
 
       await sendCard({
         image: Pictures('todayLuck', { data }),
-        caption: data.tip,
-        fallback: [`${fortuneSummary}  ${fortuneData.luckyStar}`, signText, unSignText, data.tip].join(
-          '\n\n'
-        ),
+        caption: mixText,
+        fallback: [
+          `${fortuneSummary}  ${fortuneData.luckyStar}`,
+          signText,
+          unSignText,
+          mixText,
+          `碎片余额：${user.debris} 个`,
+        ].join('\n\n'),
         buttons: [
           [
             ['历史运势', '历史运势'],

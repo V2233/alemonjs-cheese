@@ -330,6 +330,8 @@ test('奶酪插件隔离回归', async (t) => {
         );
       }
     });
+    let auditedMessages = 0,
+      auditedCommands = 0;
     async function reply(text) {
       const result = await app.dispatch(event(text));
       assert.deepEqual(result.errors, []);
@@ -337,12 +339,17 @@ test('奶酪插件隔离回归', async (t) => {
       for (const command of commands) assert.match(command, /^\/(?![\/#])[^\s]/, text);
       const types = result.messages.flatMap((m) => m.nodes.map((n) => n.type));
       for (const message of result.messages) {
-        if (message.nodes.some((n) => n.type === 'Image') && commands.length) {
-          assert.ok(
-            message.nodes.some((n) => n.type === 'BT.group'),
-            text + ' 图片与按钮被拆分'
-          );
-        }
+        const groups = message.nodes.filter((n) => n.type === 'BT.group');
+        assert.equal(groups.length, 1, text + ' 应在同一条回复中附上一个键盘');
+        assert.ok(message.commands.length > 0, text + ' 缺少快捷指令');
+        assert.equal(new Set(message.commands).size, message.commands.length, text + ' 快捷指令重复');
+        const rows = groups[0].value;
+        assert.ok(
+          rows.length <= 5 && rows.every((row) => row.value.length > 0 && row.value.length <= 5),
+          text + ' 键盘行列数异常'
+        );
+        auditedMessages++;
+        auditedCommands += message.commands.length;
       }
       return { commands, types, text: result.messages.map((m) => m.text).join('') };
     }
@@ -452,9 +459,18 @@ test('奶酪插件隔离回归', async (t) => {
         const agreement = await reply('闹离婚');
         assert.ok(agreement.commands.includes('/确认离婚'));
         assert.doesNotMatch(agreement.text, /undefined/);
-        assert.match(agreement.text, /甲方：alice\n乙方：bob\n当前亲密值/);
+        if (process.env.CHEESE_RENDER_TEST === '1') assert.ok(agreement.types.includes('Image'));
+        if (agreement.types.includes('Image')) assert.doesNotMatch(agreement.text, /甲方|当前亲密值/);
+        else assert.match(agreement.text, /甲方：alice\n乙方：bob\n当前亲密值/);
         const favor = await reply('老公亲亲');
-        assert.match(favor.text, /亲密值变化：.*\n当前亲密值：.*\n\n亲亲/);
+        if (process.env.CHEESE_RENDER_TEST === '1') assert.ok(favor.types.includes('Image'));
+        assert.match(favor.text, /亲亲 · /);
+        for (const action of ['亲亲', '做饭', '打你', '羞羞', '买买'])
+          assert.ok(favor.commands.includes('/老公' + action));
+        if (favor.types.includes('Image')) assert.doesNotMatch(favor.text, /亲密值变化|当前亲密值/);
+        else assert.match(favor.text, /亲密值变化：.*\n当前亲密值/);
+        const cooldown = await reply('/老公亲亲');
+        assert.ok(cooldown.commands.includes('/我对象呢') && cooldown.commands.includes('/亲密排行'));
       } finally {
         ns.getGlobalEventStore = original;
       }
@@ -469,9 +485,16 @@ test('奶酪插件隔离回归', async (t) => {
       assert.ok(stop);
       const second = await reply('看图识梗');
       for (const old of [answers[0], stop]) {
-        assert.match((await reply(old)).text, /已更换/);
+        const stale = await reply(old);
+        assert.match(stale.text, /已更换/);
+        assert.ok(stale.commands.includes('/懂王排行'));
         assert.equal(meme.getGroup('group-1').status, 'questioning');
       }
+      const invalid = await reply('/999');
+      assert.deepEqual(
+        invalid.commands.filter((c) => c.startsWith('/奶酪答题')),
+        second.commands.filter((c) => c.startsWith('/奶酪答题'))
+      );
       const chosen = second.commands[meme.getGroup('group-1').ans];
       assert.match((await reply(chosen)).text, /答对.*\n当前积分：.*\n\d+ 秒后/);
       assert.equal(meme.getGroup('group-1').status, 'answered');
@@ -496,7 +519,7 @@ test('奶酪插件隔离回归', async (t) => {
         assert.ok(html.includes('data:image/svg+xml;base64,'));
         const { Pictures } = await import('../lib/infrastructure/render/index.js');
         const { default: sharp } = await import('sharp');
-        const { Component } = await import('jsxp');
+        const { Component, Playwright } = await import('jsxp');
         const { createElement } = await import('react');
         const { default: History } = await import('../lib/features/luck/cards/luck_history.js');
         const { default: Question } = await import('../lib/features/meme/cards/meme_qs.js');
@@ -529,6 +552,7 @@ test('奶酪插件隔离回归', async (t) => {
             seconds: 20,
             url: 'test.png',
           });
+          assert.doesNotMatch(compact, /回复选项序号|回复序号|如 \/0/);
           assert.ok(compact.includes('限时 20 秒') && !compact.includes('class="cc-cover"'));
         } finally {
           theme.header_visible = before;
@@ -548,8 +572,19 @@ test('奶酪插件隔离回归', async (t) => {
         assert.deepEqual(result.errors, []);
         assert.ok(result.messages.length);
         assert.equal(luck.getUser('alice').isTested, true);
-        assert.match(result.messages.map((m) => m.text).join(''), /\n碎片余额：\d+ 个/);
+        assert.doesNotMatch(result.messages.map((m) => m.text).join(''), /碎片余额|持有 \d+ 个/);
         assert.ok(result.messages.some((m) => m.commands.includes('/历史运势')));
+        const render = Playwright.prototype.render;
+        try {
+          Playwright.prototype.render = async () => {
+            throw new Error('模拟出图失败');
+          };
+          const fallback = await reply('/今日运势');
+          assert.match(fallback.text, /碎片余额：\d+ 个/);
+          assert.ok(fallback.commands.includes('/历史运势') && !fallback.types.includes('Image'));
+        } finally {
+          Playwright.prototype.render = render;
+        }
         const { getGlobalNs } = await import('alemonjs-shared-store');
         const ns = getGlobalNs();
         const originalStore = ns.getGlobalEventStore;
@@ -669,6 +704,12 @@ test('奶酪插件隔离回归', async (t) => {
             const card = await reply(cmd);
             assert.ok(card.types.includes('Image'), cmd + ' ' + card.types.join(','));
             assert.ok(card.commands.includes(action), cmd);
+            if (cmd === '/奶酪帮助 群友')
+              for (const c of ['/娶群友', '/嫁群友', '/强娶', '/强嫁', '/抢群友'])
+                assert.ok(card.commands.includes(c), c);
+            if (cmd === '/奶酪帮助 工具')
+              for (const c of ['/奶酪查看帮助配置', '/奶酪更改帮助配置'])
+                assert.ok(card.commands.includes(c), c);
             if (cmd.startsWith('/奶酪帮助 ')) assert.ok(card.commands.includes('/奶酪帮助'));
           }
         } finally {
@@ -677,7 +718,17 @@ test('奶酪插件隔离回归', async (t) => {
         const originalFetch = globalThis.fetch;
         const logo = await readFile(new URL('../public/apps/geng/question/0.png', import.meta.url));
         const imageUrl = 'data:image/png;base64,' + logo.toString('base64');
+        const inspection = await reply('/奶酪检查素材');
+        assert.ok(inspection.types.includes('Image') && inspection.commands.includes('/奶酪素材'));
+        const settings = await reply('/奶酪查看帮助配置');
+        assert.ok(settings.commands.includes('/奶酪更改帮助配置'), settings.text.slice(0, 60));
+        if (settings.commands.includes('/奶酪查看帮助配置 2')) {
+          const nextPage = await reply('/奶酪查看帮助配置 2');
+          assert.ok(nextPage.commands.includes('/奶酪查看帮助配置 1'));
+        }
         cfg.setConfig(true, ['enabled'], 'composite_img');
+        const guide = await reply('/头像合成帮助');
+        assert.ok(guide.types.includes('Image') && guide.commands.includes('/混合模式'));
         try {
           const started = Promise.withResolvers();
           const delayed = Promise.withResolvers();
@@ -730,6 +781,8 @@ test('奶酪插件隔离回归', async (t) => {
         assert.equal(cfg.getConfig('meme').merge_img, true);
         const merged = await reply('看图识梗');
         assert.ok(merged.types.includes('Image'));
+        assert.match(merged.text, /回复序号/);
+        assert.doesNotMatch(merged.text, /限时|选项/);
         assert.equal(merged.commands.filter((c) => c.startsWith('/奶酪答题')).length, 4);
         try {
           globalThis.fetch = async () => new Response(logo, { headers: { 'content-type': 'image/png' } });
@@ -755,6 +808,7 @@ test('奶酪插件隔离回归', async (t) => {
           }
         } finally {
           globalThis.fetch = originalFetch;
+          console.log('audit total', auditedMessages, auditedCommands);
           cfg.setConfig(false, ['merge_img'], 'meme');
           await call('set_meme_degree', { degree: '简单' });
         }

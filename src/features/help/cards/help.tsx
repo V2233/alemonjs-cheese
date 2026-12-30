@@ -37,7 +37,14 @@ export default function Help({ data: d }: { data: Menu; theme?: string }) {
       }
       logo={builtin ? undefined : d.logo_img}
       width={d.width}
-      footer={d.logo || (d.overview ? '群里试试 /今日运势 或 /看图识梗' : '发送指令或点击下方按钮')}
+      footer={
+        d.logo ||
+        (d.overview
+          ? '群里试试 /今日运势 或 /看图识梗'
+          : d.category
+            ? '发送 /奶酪帮助 返回功能导航'
+            : '发送指令或点击下方按钮')
+      }
     >
       {d.overview ? (
         <Hub avatars={!!d.avatars} />

@@ -65,3 +65,68 @@ export default function Couple({ data: d }: { data: Pair }) {
     </CardPage>
   );
 }
+
+export function Agreement({ data }: { data: { a: string; b: string; favor: string } }) {
+  return (
+    <CardPage
+      scene="love"
+      title="离婚协议书"
+      meta="等待确认 · 关系仍然有效"
+      footer="如要继续，请手动发送 /确认离婚"
+    >
+      <div className="cc-panel">
+        {[
+          ['甲方', data.a],
+          ['乙方', data.b],
+          ['当前亲密值', data.favor],
+        ].map(([label, value]) => (
+          <div
+            key={label}
+            className="cc-row"
+            style={{ padding: '12px 0', borderBottom: '1px dashed var(--line)' }}
+          >
+            <span className="cc-muted" style={{ minWidth: 100 }}>
+              {label}
+            </span>
+            <b className="cc-text" style={{ textAlign: 'right', overflowWrap: 'anywhere' }}>
+              {value}
+            </b>
+          </div>
+        ))}
+        <p className="cc-accent" style={{ marginTop: 20, fontWeight: 700 }}>
+          确认后将解除关系，亲密值清零。
+        </p>
+      </div>
+    </CardPage>
+  );
+}
+
+export function Favor({ data }: { data: { change: string; favor: string; seconds: number } }) {
+  return (
+    <CardPage
+      scene="love"
+      title="亲密互动"
+      meta={'本次冷却 ' + data.seconds + ' 秒'}
+      footer="发送 /我对象呢 查看相伴天数"
+    >
+      <div className="cc-panel cc-row" style={{ justifyContent: 'space-evenly' }}>
+        <div className="cc-center">
+          <div className="cc-caption">当前亲密值</div>
+          <div className="cc-big">{data.favor}</div>
+        </div>
+        <svg width="54" height="54" viewBox="-40 -40 80 80">
+          <Heart />
+        </svg>
+        <div className="cc-center">
+          <div className="cc-caption">本次变化</div>
+          <div className="cc-big">{data.change}</div>
+        </div>
+      </div>
+      <div className="cc-caption cc-center" style={{ marginTop: 14 }}>
+        亲亲 +0.2～0.5 · 羞羞 +0.4～0.7 · 买买 +0.6～0.9
+        <br />
+        做饭 减少 0～0.5 · 打你 清零
+      </div>
+    </CardPage>
+  );
+}

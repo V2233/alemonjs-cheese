@@ -22,7 +22,7 @@ import {
   stealMarriage,
 } from '@src/features/marry/service/marriage';
 import { getRankPage } from '@src/features/marry/service/rank';
-import { marriageButtons, favorButtons, withFavorTip } from '@src/features/marry/ui/tips';
+import { marriageButtons, favorButtons } from '@src/features/marry/ui/tips';
 import { getPartner } from '@src/features/marry/utils/pair';
 
 const sliceNum = chatRankSize;
@@ -38,7 +38,7 @@ export default async () => {
 
   await useErrorContext(async () => {
     if (!event.current.GuildId) {
-      await sendAtText('仅在群聊可用！');
+      await sendAtText('仅在群聊可用！', { buttons: [[['群友帮助', '/奶酪帮助 群友']]] });
       return;
     }
 
@@ -164,9 +164,7 @@ export default async () => {
         });
         return;
       }
-      await replyWithPartner(partner, (fmd) =>
-        fmd.addText(`你今天的老婆/老公是 `).addMention(partner).addText(`\n看好ta哦，别让ta被抢走了~`)
-      );
+      await replyWithPartner(partner, (fmd) => fmd.addText(`打个招呼吧，`).addMention(partner));
       return;
     }
 
@@ -190,9 +188,7 @@ export default async () => {
       const myMarriage = findMarriageByUser(event.current.UserId);
       if (myMarriage) {
         const partner = getPartner(myMarriage, event.current.UserId);
-        await replyWithPartner(partner, (fmd) =>
-          fmd.addText(`你今天已经有对象啦 `).addMention(partner).addText(`\n别三心二意了！`)
-        );
+        await replyWithPartner(partner, (fmd) => fmd.addText(`已经配对啦，`).addMention(partner));
         return;
       }
 
@@ -202,9 +198,7 @@ export default async () => {
       }
 
       createMarriage(event.current.UserId, atId);
-      await replyWithPartner(atId, (fmd) =>
-        fmd.addText(`你今天的老婆是 `).addMention(atId).addText(`\n看好她哦，别让她被抢走了。`)
-      );
+      await replyWithPartner(atId, (fmd) => fmd.addText(`配对成功，`).addMention(atId));
       return;
     }
 
@@ -245,9 +239,7 @@ export default async () => {
       }
 
       stealMarriage(event.current.UserId, atId, targetMarriage.marriageId);
-      await replyWithPartner(atId, (fmd) =>
-        fmd.addText(`你成功的抢到了她 `).addMention(atId).addText(` 运气不错嘛~`)
-      );
+      await replyWithPartner(atId, (fmd) => fmd.addText(`抢到啦，`).addMention(atId));
       return;
     }
 
@@ -260,17 +252,24 @@ export default async () => {
       }
       const a = group?.members[marriage.spouseA];
       const b = group?.members[marriage.spouseB];
+      const data = {
+        a: a?.username || marriage.spouseA,
+        b: b?.username || marriage.spouseB,
+        favor: marriage.favor.toFixed(2),
+      };
       const agreement = [
         '【离婚协议书】',
-        '甲方：' + (a?.username || marriage.spouseA),
-        '乙方：' + (b?.username || marriage.spouseB),
-        '当前亲密值：' + marriage.favor.toFixed(2),
+        '甲方：' + data.a,
+        '乙方：' + data.b,
+        '当前亲密值：' + data.favor,
         '',
         '确认后将解除关系，亲密值清零。',
         '如要继续，请发送 /确认离婚',
       ].join('\n');
 
-      await sendAtText(agreement, {
+      await sendCard({
+        image: Pictures('agreement', { data }),
+        fallback: agreement,
         buttons: [[['确认离婚', '确认离婚', 'input']], ...marriageButtons],
       });
       return;
@@ -295,9 +294,7 @@ export default async () => {
       );
       if (status === 'existing') {
         const partner = picked;
-        await replyWithPartner(partner, (fmd) =>
-          fmd.addText(`你今天已经有对象啦 `).addMention(partner).addText(`\n别三心二意了！`)
-        );
+        await replyWithPartner(partner, (fmd) => fmd.addText(`已经配对啦，`).addMention(partner));
         return;
       }
 
@@ -308,9 +305,7 @@ export default async () => {
         return;
       }
 
-      await replyWithPartner(picked, (fmd) =>
-        fmd.addText('你今天的对象是 ').addMention(picked).addText('\n看好ta哦，别让ta被抢走了~')
-      );
+      await replyWithPartner(picked, (fmd) => fmd.addText('配对成功，').addMention(picked));
       return;
     }
 
@@ -339,7 +334,15 @@ export default async () => {
       } catch (e: any) {
         if (e.message === 'IN_CD') {
           await sendAtText(
-            `还要等 ${e.left} 秒才能再次互动。\n基础冷却 20 秒，最长 2 分钟。\n亲密值越高，等待时间可能越长。`
+            `还要等 ${e.left} 秒才能再次互动。\n基础冷却 20 秒，最长 2 分钟。\n亲密值越高，等待时间可能越长。`,
+            {
+              buttons: [
+                [
+                  ['我对象呢', '/我对象呢'],
+                  ['亲密排行', '/亲密排行'],
+                ],
+              ],
+            }
           );
           return;
         }
@@ -351,21 +354,13 @@ export default async () => {
         return;
       }
 
-      const change =
-        action === 'hit'
-          ? '亲密值已清零'
-          : '亲密值变化：' + (result.delta > 0 ? '+' : '') + result.delta.toFixed(2);
-      await sendAtText('', {
-        buttons: favorButtons,
-        md: (fmd) =>
-          withFavorTip(
-            fmd
-              .addText(favorMatch[2] + ' · ')
-              .addMention(partner)
-              .addNewline()
-              .addText(change),
-            result.favor
-          ),
+      const change = action === 'hit' ? '清零' : (result.delta > 0 ? '+' : '') + result.delta.toFixed(2);
+      const favor = result.favor.toFixed(2);
+      await sendCard({
+        image: Pictures('favor', { data: { change, favor, seconds: result.cdSeconds } }),
+        fallback: `亲密值变化：${change}\n当前亲密值：${favor}\n本次冷却 ${result.cdSeconds} 秒\n`,
+        buttons: favorButtons(favorMatch[1]),
+        md: (fmd) => fmd.addText(favorMatch[2] + ' · ').addMention(partner),
       });
       return;
     }

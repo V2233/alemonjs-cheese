@@ -1,9 +1,9 @@
-import { Format, useMessage } from 'alemonjs';
+import { sendAtText } from './cardReply';
 
 export function useErrorHandler(error: Error | string) {
-  const [message] = useMessage();
-  const format = Format.create().addText(error instanceof Error ? error.message : error);
-  return message.send({ format });
+  return sendAtText(error instanceof Error ? error.message : error, {
+    buttons: [[['奶酪帮助', '/奶酪帮助']]],
+  });
 }
 
 export async function useErrorContext(callback: () => any) {
@@ -11,8 +11,6 @@ export async function useErrorContext(callback: () => any) {
     await callback();
   } catch (error: any) {
     logger?.error?.('[cheese]', error);
-    const [message] = useMessage();
-    const format = Format.create().addText(error.message);
-    return message.send({ format });
+    return useErrorHandler(error);
   }
 }

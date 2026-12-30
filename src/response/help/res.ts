@@ -1,13 +1,12 @@
 import { helpDirectory } from '@src/features/help/directory';
 import { materialHelpText } from '@src/features/materials/help';
-import type { Buttons } from '@src/infrastructure/platform/buttonLayout';
+import type { Button, Buttons } from '@src/infrastructure/platform/buttonLayout';
 import { marriageButtons } from '@src/features/marry/ui/tips';
 import { useErrorContext } from '@src/infrastructure/platform/error';
 import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
 import { pluginInfo } from '@src/package';
 import Cfg from '@src/app/config';
-import { sleep } from '@src/shared/utils/index';
 import { useEvent } from 'alemonjs';
 import { readFileSync } from 'fs';
 import YAML from 'yaml';
@@ -20,7 +19,9 @@ export default async () => {
     const help = Cfg.getConfig('help');
     const custom_reg = new RegExp(help?.custom?.reg || '^我的帮助');
 
-    const custom = custom_reg.test(event.current.MessageText);
+    // 配置正文可能包含自定义帮助触发词，管理指令优先。
+    const configCommand = event.current.MessageText.match(/^[#/]?奶酪(查看|更改)帮助配置/);
+    const custom = !configCommand && custom_reg.test(event.current.MessageText);
     const menu = event.current.MessageText.match(/^(?:\/|#)?奶酪帮助(?: (运势|识梗|群友|工具|素材))?$/);
     if (custom || menu) {
       const category = custom ? undefined : menu?.[1];
@@ -41,11 +42,15 @@ export default async () => {
       const tools: Buttons = [
         [
           ['奶酪设置', '奶酪设置'],
-          ['排版示例', 'md'],
-          ['图表示例', 'mm'],
+          ['排版', '/md'],
+          ['图表', '/mm'],
         ],
         enabled ? [['头像合成', '头像合成帮助']] : [],
         materialLinks,
+        [
+          ['查看配置', '/奶酪查看帮助配置'],
+          ['更改配置', '/奶酪更改帮助配置', 'input'],
+        ],
       ];
       const actions: Record<string, Buttons> = {
         运势: [
@@ -163,23 +168,51 @@ export default async () => {
       return;
     }
 
-    if (/奶酪(查看|更改)帮助配置(.*)/.test(event.current.MessageText)) {
+    if (configCommand) {
       const yamlPath = join(pluginInfo.DATA_PATH, 'config', 'help.yaml');
-      if (event.current.MessageText.includes('更改')) {
+      if (configCommand[1] === '更改') {
         if (!event.current.IsMaster) {
-          await sendAtText('请找主人进行设置~');
+          await sendAtText('请找主人进行设置~', { buttons: [[['奶酪帮助', '/奶酪帮助']]] });
           return;
         }
-        const data = YAML.parse(event.current.MessageText.replace(/.*奶酪更改帮助配置(\+)?/, ''));
+        const data = YAML.parse(event.current.MessageText.slice(configCommand[0].length).replace(/^\+/, ''));
         if (!data || typeof data !== 'object' || Array.isArray(data))
           throw new Error('帮助配置必须为 YAML 对象');
         if (data.custom?.reg) new RegExp(data.custom.reg);
         Cfg.setYamlAll('help', data);
-        await sendAtText('修改成功！');
+        await sendAtText('修改成功！', {
+          buttons: [
+            [
+              ['查看配置', '/奶酪查看帮助配置'],
+              ['奶酪帮助', '/奶酪帮助'],
+            ],
+          ],
+        });
       } else {
-        await sendAtText(readFileSync(yamlPath, 'utf-8'));
-        await sleep(2000);
-        await sendAtText('请发送 /奶酪更改帮助配置+以上配置 进行修改~');
+        const pages = [''];
+        for (const line of readFileSync(yamlPath, 'utf-8').split(/(?<=\n)/)) {
+          for (const part of line.match(/[\s\S]{1,800}/gu) ?? []) {
+            if (pages.at(-1) && pages.at(-1).length + part.length > 800) pages.push('');
+            pages[pages.length - 1] += part;
+          }
+        }
+        const requested = Number(event.current.MessageText.match(/查看帮助配置\s*(\d+)$/)?.[1]) || 1;
+        const page = Math.min(requested, pages.length);
+        const nav: Button[] = [];
+        if (page > 1) nav.push(['上一页', '/奶酪查看帮助配置 ' + (page - 1)]);
+        if (page < pages.length) nav.push(['下一页', '/奶酪查看帮助配置 ' + (page + 1)]);
+        await sendAtText(
+          `帮助配置 · ${page}/${pages.length}\n\n${pages[page - 1]}\n\n修改时请在 /奶酪更改帮助配置 后附上完整 YAML。`,
+          {
+            buttons: [
+              nav,
+              [
+                ['更改配置', '/奶酪更改帮助配置', 'input'],
+                ['奶酪帮助', '/奶酪帮助'],
+              ],
+            ],
+          }
+        );
       }
       return;
     }

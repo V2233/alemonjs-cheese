@@ -6,11 +6,21 @@ import type { status } from '@src/infrastructure/materials/index';
 export default function MaterialCard({
   data,
 }: {
-  data: { packs: ReturnType<typeof status>[]; cache: string; missing: number };
+  data: { packs: ReturnType<typeof status>[]; cache: string; missing: number; results?: string[] };
 }) {
   const installed = data.packs.reduce((n, p) => n + p.count, 0);
   return (
     <CardPage scene="mint" title="奶酪素材" meta="资源管理 · 机器人主人" footer="清理缓存会保留已安装的素材">
+      {!!data.results?.length && (
+        <div className="cc-panel" style={{ marginBottom: 14 }}>
+          <b className="cc-accent">操作结果</b>
+          {data.results.map((line, index) => (
+            <div key={index} style={{ marginTop: 8, overflowWrap: 'anywhere' }}>
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
       <Metrics
         items={[
           ['已有素材', installed + ' 张'],
