@@ -154,6 +154,22 @@ test('奶酪插件隔离回归', async (t) => {
       assert.equal((await call('start_meme')).data.choices.length, 4);
       await app.dispatch(event('结束'));
     });
+    await t.test('超时回调保留出题难度，下一题才使用新难度', async (t) => {
+      const { startQuestion, setDifficulty, questionPoints, qsDegree, clearTimers } =
+        await import('../lib/features/meme/service.js');
+      const guild = 'timeout-test';
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      setDifficulty(guild, '困难');
+      let notice;
+      const { group } = startQuestion(guild, (degree) => {
+        notice = [qsDegree(degree), questionPoints(degree)];
+      });
+      setDifficulty(guild, '简单');
+      t.mock.timers.tick(group.cd * 1000);
+      assert.deepEqual(notice, ['困难', 3]);
+      assert.equal(startQuestion(guild).mixedAns.length, 4);
+      clearTimers(guild);
+    });
     await t.test('普通消息和无关数字不产生回复', async () => {
       for (const text of ['123', '别的插件 123', '普通消息', '第2页']) {
         const r = await app.dispatch(event(text));
@@ -513,7 +529,7 @@ test('奶酪插件隔离回归', async (t) => {
       await call('set_meme_degree', { degree: '简单' });
     });
     if (process.env.CHEESE_RENDER_TEST === '1')
-      await t.test('JSXP 真实出图、分类和排行导航、头像素材翻页及合并题卡', async () => {
+      await t.test('JSXP 真实出图、分类和排行导航、头像素材翻页及合并题卡', async (t) => {
         const { toMarkdown } = await import('../lib/features/markdown/service.js');
         const html = await toMarkdown('图例\n```mermaid\ngraph TD; A-->B;\n```');
         assert.ok(html.includes('data:image/svg+xml;base64,'));
@@ -585,6 +601,23 @@ test('奶酪插件隔离回归', async (t) => {
         } finally {
           Playwright.prototype.render = render;
         }
+        await t.test('五星改命升到七星，展示扣费与可用次数，不重复余额', async () => {
+          const before = luck.getUser('alice');
+          const old = before.list.at(-1);
+          try {
+            luck.replaceLastHistory('alice', fortuneList.find((sign) => sign.stars === 5).id, Date.now());
+            luck.saveUser({ ...before, debris: 12, isTested: true });
+            const changed = await reply('/逆天改命');
+            assert.equal(luck.getUser('alice').debris, 5);
+            assert.ok(changed.types.includes('Image'));
+            assert.match(changed.text, /改命成功！\n消耗 7 个碎片，补回 0 个。\n\/祝福@群友.*\n\/诅咒@群友/);
+            assert.doesNotMatch(changed.text, /碎片余额/);
+            assert.doesNotMatch((await reply('/今日运势')).text, /改命成功|消耗 7/);
+          } finally {
+            luck.replaceLastHistory('alice', old.id, old.ts);
+            luck.saveUser(before);
+          }
+        });
         const { getGlobalNs } = await import('alemonjs-shared-store');
         const ns = getGlobalNs();
         const originalStore = ns.getGlobalEventStore;
@@ -729,6 +762,42 @@ test('奶酪插件隔离回归', async (t) => {
         cfg.setConfig(true, ['enabled'], 'composite_img');
         const guide = await reply('/头像合成帮助');
         assert.ok(guide.types.includes('Image') && guide.commands.includes('/混合模式'));
+        await t.test('混合模式四页导航、全局编号和降级提示', async () => {
+          const { mixMode } = await import('../lib/features/uni_emotions/utils/mixMode.js');
+          let command = '/混合模式';
+          for (let page = 1; page <= 4; page++) {
+            const card = await reply(command);
+            assert.ok(card.types.includes('Image'));
+            const modes = card.commands.filter((c) => /^\/混合模式\d+$/.test(c));
+            assert.deepEqual(
+              modes,
+              Array.from({ length: 4 }, (_, n) => '/混合模式' + ((page - 1) * 4 + n + 1))
+            );
+            assert.equal(card.commands.includes('/混合模式第' + (page - 1) + '页'), page > 1);
+            command = '/混合模式第' + (page + 1) + '页';
+            assert.equal(card.commands.includes(command), page < 4);
+          }
+          assert.match((await reply('/混合模式第5页')).text, /共 4 页/);
+          assert.match((await reply('/混合模式0')).text, /1 到 16/);
+          for (let id = 1; id <= 16; id++) {
+            const selected = await reply((id === 1 ? '' : id === 2 ? '#' : '/') + '混合模式' + id);
+            assert.ok(selected.text.includes('【' + mixMode[id - 1].desc + '】'));
+            assert.ok(selected.commands.includes('/混合模式第' + Math.ceil(id / 4) + '页'));
+          }
+          try {
+            Playwright.prototype.render = async () => {
+              throw new Error('模拟混合模式出图失败');
+            };
+            const back = await reply('/混合模式第3页');
+            assert.match(back.text, /当前 16 · 亮度/);
+            assert.match(back.text, /\/混合模式9  强光/);
+            assert.doesNotMatch(back.text, /\/混合模式13/);
+            assert.ok(back.commands.includes('/混合模式第2页'));
+          } finally {
+            Playwright.prototype.render = render;
+            await reply('/混合模式4');
+          }
+        });
         try {
           const started = Promise.withResolvers();
           const delayed = Promise.withResolvers();

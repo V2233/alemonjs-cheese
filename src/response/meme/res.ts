@@ -83,9 +83,9 @@ export default async () => {
     const clearTimers = () => stopTimers(event.current.GuildId);
     // 发起看图识梗
     const sendQs = async () => {
-      const question = startQuestion(event.current.GuildId, () => {
+      const question = startQuestion(event.current.GuildId, (degree) => {
         void sendAtText(
-          `答题超时，本轮已结束。\n当前难度：${qsDegree(groupData().degree)} · 答对 +${questionPoints(groupData().degree)} 分\n发送 /看图识梗 重新开局。`,
+          `答题超时，本轮已结束。\n本轮难度：${qsDegree(degree)} · 答对 +${questionPoints(degree)} 分\n发送 /看图识梗 重新开局。`,
           { buttons: menu }
         ).catch(useErrorHandler);
       });
@@ -182,7 +182,7 @@ export default async () => {
     if (/识梗难度设置(简单|一般|困难|地狱)/.test(event.current.MessageText)) {
       const level = event.current.MessageText.match(/识梗难度设置(简单|一般|困难|地狱)/)![1];
       setDifficulty(event.current.GuildId, level);
-      await sendAtText('已将识梗难度设置为 ' + level, {
+      await sendAtText((inGame ? '下一题难度：' : '已将识梗难度设置为 ') + level, {
         buttons: inGame ? [[['懂王排行', '懂王排行']]] : menu,
       });
       return;

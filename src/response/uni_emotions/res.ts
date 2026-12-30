@@ -1,16 +1,15 @@
 import { downloadImage as download } from '@src/infrastructure/materials/cache';
 import { randomUUID } from 'node:crypto';
-import { numberButtons, type Buttons } from '@src/infrastructure/platform/buttonLayout';
+import { numberButtons, type Button, type Buttons } from '@src/infrastructure/platform/buttonLayout';
 import Cfg from '@src/app/config';
 import { cacheMask, pngsList, reqPngList, savePngList } from '@src/features/uni_emotions/service';
 import { useErrorContext } from '@src/infrastructure/platform/error';
 import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
 import type { IEmoDetail } from '@src/features/uni_emotions/types';
-import { toMarkdown } from '@src/features/markdown/service';
 import { ResultCode, useEvent, useMention } from 'alemonjs';
 
-import { mixMode } from '@src/features/uni_emotions/utils/mixMode';
+import { mixMode, modePage, modePageFor, modePages } from '@src/features/uni_emotions/utils/mixMode';
 
 type Search = { token: string; list: IEmoDetail[]; keyword: string; page: number };
 const searches = new Map<string, Search>();
@@ -24,11 +23,38 @@ const tools: Buttons = [
 const pageSize = 15;
 const pendingSearches = new Map<string, symbol>();
 let mixBlendMode = 'overlay';
-const getHybridTip = () => {
-  return mixMode
-    .map((item, index) => `${index + 1}. **${item.desc}**\`\`\`${item.name}\`\`\`：${item.detail}`)
-    .join('\n');
-};
+function showModes(page: number) {
+  if (page < 1 || page > modePages)
+    return sendAtText(`混合模式共 ${modePages} 页，请选择有效页码。`, {
+      buttons: [
+        [
+          ['首页', '/混合模式'],
+          ['末页', '/混合模式第' + modePages + '页'],
+        ],
+      ],
+    });
+  const data = modePage(page, mixBlendMode);
+  const nav: Button[] = [];
+  if (page > 1) nav.push(['上一页', `/混合模式第${page - 1}页`]);
+  if (page < modePages) nav.push(['下一页', `/混合模式第${page + 1}页`]);
+  const choices = data.items.map(({ id, desc, label }) => [id + (label ?? desc), `/混合模式${id}`] as const);
+  return sendCard({
+    image: Pictures('blendModes', { data }),
+    fallback: [
+      `混合模式 · 第 ${page}/${modePages} 页\n当前 ${data.current}`,
+      ...data.items.map((item) => `/混合模式${item.id}  ${item.desc} (${item.name})\n${item.detail}`),
+    ].join('\n\n'),
+    buttons: [
+      choices.slice(0, 2),
+      choices.slice(2),
+      nav,
+      [
+        ['搜索图片', '/搜索图片', 'input'],
+        ['合成帮助', '/头像合成帮助'],
+      ],
+    ],
+  });
+}
 
 export default async () => {
   const [event, next] = useEvent({
@@ -107,26 +133,24 @@ export default async () => {
       });
     }
     if (/混合模式(.*)/.test(text)) {
-      if (/混合模式$/.test(text)) {
-        const tip = `发送 /混合模式1 可切换到第一种模式\n当前模式：${mixBlendMode}\n` + getHybridTip();
-        return sendCard({
-          image: async () =>
-            Pictures('markdown', { data: { title: '图片合成混合模式设置', html: await toMarkdown(tip) } }),
-          fallback: tip,
-          buttons: [
-            [
-              ['更改模式', '混合模式', 'input'],
-              ['搜索图片', '搜索图片', 'input'],
-              ['帮助', '头像合成帮助'],
-            ],
-          ],
-        });
-      }
+      const browse = text.match(/混合模式(?:\s*第(\d+)页)?$/);
+      if (browse) return showModes(Number(browse[1] ?? 1));
       const id = Number(text.replace(/.*混合模式/, ''));
       if (!Number.isInteger(id) || id < 1 || id > mixMode.length)
-        return sendAtText('序号不对呢~', { buttons: tools });
+        return sendAtText(`请选择 1 到 ${mixMode.length} 号混合模式。`, { buttons: tools });
       mixBlendMode = mixMode[id - 1].name;
-      return sendAtText(`混合模式已更改为【${mixMode[id - 1].desc}】`, { buttons: tools });
+      return sendAtText(`混合模式已更改为【${mixMode[id - 1].desc}】`, {
+        buttons: [
+          [
+            ['返回本页', `/混合模式第${modePageFor(id)}页`],
+            ['合成帮助', '/头像合成帮助'],
+          ],
+          [
+            ['搜索图片', '/搜索图片', 'input'],
+            ...(last ? [['合成头像', '/合成头像', 'input'] as const] : []),
+          ],
+        ],
+      });
     }
     if (/头像合成帮助/.test(text)) {
       const list = [
@@ -135,7 +159,7 @@ export default async () => {
         { label: '/获取图片2', desc: '预览 2 号素材' },
         { label: '/合成头像2', desc: '合成自己的头像' },
         { label: '/合成头像2 @群友', desc: '使用群友的头像' },
-        { label: '/混合模式', desc: '查看效果，发送 /混合模式1 切换' },
+        { label: '/混合模式', desc: '翻页查看效果，发送 /混合模式1 切换' },
       ];
       return sendCard({
         image: Pictures('help', {

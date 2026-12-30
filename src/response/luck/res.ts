@@ -137,20 +137,21 @@ export default async () => {
 
     // ============ 今日运势 ============
     if (/^(\/|#)?(今日运势|运气|祝福|诅咒|逆天改命)$/.test(event.current.MessageText)) {
+      const reroll = /逆天改命/.test(event.current.MessageText);
       let luckList = fortuneList;
 
       const last = user.list.at(-1);
       if (
         last &&
         !fortuneList[last.id] &&
-        (user.isTested || /逆天改命/.test(event.current.MessageText)) &&
+        (user.isTested || reroll) &&
         !/祝福|诅咒/.test(event.current.MessageText)
       ) {
         await sendAtText('最近一次签号已失效，请联系机器人主人检查运势数据。', { buttons: [overview] });
         return;
       }
       // 逆天改命
-      if (/逆天改命/.test(event.current.MessageText)) {
+      if (reroll) {
         if (!user.list.length) {
           await sendAtText('你还没看今天的运势呢，改什么命啊o(≧▽≦o)', {
             buttons: [overview],
@@ -211,7 +212,7 @@ export default async () => {
         }
       }
 
-      const { luck, addDebris } = drawLuck(user, luckList, /逆天改命/.test(event.current.MessageText));
+      const { luck, addDebris } = drawLuck(user, luckList, reroll);
       const fortuneSummary = luck.summary;
       const starCount = luck.stars;
       const signText = luck.sign;
@@ -233,6 +234,7 @@ export default async () => {
       };
 
       const nextStep = user.debris >= 7 ? '可发送 /逆天改命 换一签。' : '明天再来收集碎片吧。';
+      const receipt = `改命成功！\n消耗 7 个碎片，补回 ${addDebris} 个。`;
       let mixText: string;
       if (starCount == 7) {
         const { blessNums, curseNums } = user;
@@ -241,6 +243,7 @@ export default async () => {
         } else {
           mixText = `祝福和诅咒次数已用完。`;
         }
+        if (reroll) mixText = receipt + '\n' + mixText;
       } else if (starCount == 0) {
         const curseNums = user.curseNums;
         if (curseNums && curseNums > 0) {
@@ -249,21 +252,19 @@ export default async () => {
           mixText = `明天再来抽一签吧。`;
         }
       } else {
-        if (user.isTested) {
-          if (/逆天改命/.test(event.current.MessageText)) {
-            mixText = `改命成功！\n消耗 7 个碎片，补回 ${addDebris} 个。\n新签一定比上次好，原签达到 5 星就能升到 7 星。`;
-            const animation = resolveMaterial('luck', luckyData.luckyCharm + '.gif');
-            if (animation) {
-              try {
-                await sendAtImage(readFileSync(animation), { buttons: [[['运势帮助', '/奶酪帮助 运势']]] });
-                await sleep(15000);
-              } catch {
-                logger.warn('[cheese] 运势动画不可用，继续发送结果');
-              }
+        if (reroll) {
+          mixText = receipt;
+          const animation = resolveMaterial('luck', luckyData.luckyCharm + '.gif');
+          if (animation) {
+            try {
+              await sendAtImage(readFileSync(animation), { buttons: [[['运势帮助', '/奶酪帮助 运势']]] });
+              await sleep(15000);
+            } catch {
+              logger.warn('[cheese] 运势动画不可用，继续发送结果');
             }
-          } else {
-            mixText = `今天的碎片已经领过啦。\n${nextStep}`;
           }
+        } else if (user.isTested) {
+          mixText = `今天的碎片已经领过啦。\n${nextStep}`;
         } else {
           mixText = `获得 ${addDebris} 个命运碎片！\n${nextStep}`;
         }

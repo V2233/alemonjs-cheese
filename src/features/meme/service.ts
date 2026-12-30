@@ -81,7 +81,7 @@ export function setDifficulty(id: string, level: string) {
   groupFor(id);
   updateGroupField(id, 'degree', degrees[level]);
 }
-export function startQuestion(id: string, onTimeout?: () => void) {
+export function startQuestion(id: string, onTimeout?: (degree: number) => void) {
   const group = groupFor(id);
   const names = shuffle(available('meme'));
   let QsPic: string | undefined;
@@ -110,7 +110,7 @@ export function startQuestion(id: string, onTimeout?: () => void) {
     clearTimers(id);
     if (getGroup(id)?.status !== 'questioning') return;
     updateGroupField(id, 'status', 'idle');
-    onTimeout?.();
+    onTimeout?.(group.degree);
   }, group.cd * 1000);
   timeoutCache[id].unref();
   const imageUrl = relative(pluginInfo.PUBLIC_PATH, QsPic).split(sep).join('/');

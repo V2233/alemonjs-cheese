@@ -1,3 +1,4 @@
+import BlendModes from '@src/features/uni_emotions/cards/blendModes';
 import Couple, { Agreement, Favor } from '@src/features/marry/cards/couple';
 import MaterialCard from '@src/features/materials/cards/status';
 import { EmoList, MakeEmo } from '@src/features/uni_emotions/cards/emotion';
@@ -31,6 +32,7 @@ const components = {
   memeQs: MemeQs,
   markdown: Markdown,
   qrcode: QRCode,
+  blendModes: BlendModes,
   emoList: EmoList,
   makeEmo: MakeEmo,
   htmlTemplate: HtmlTemplate,
