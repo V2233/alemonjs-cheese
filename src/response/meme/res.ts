@@ -84,10 +84,25 @@ export default async () => {
     // 发起看图识梗
     const sendQs = async () => {
       const question = startQuestion(event.current.GuildId, (degree) => {
-        void sendAtText(
-          `答题超时，本轮已结束。\n本轮难度：${qsDegree(degree)} · 答对 +${questionPoints(degree)} 分\n发送 /看图识梗 重新开局。`,
-          { buttons: menu }
-        ).catch(useErrorHandler);
+        const { group, mixedAns, QsPic } = question;
+        const answer = `【${group.ans}】${mixedAns[group.ans].title}`;
+        const caption = '时间到！本轮无人作答。';
+        void sendCard({
+          image: Pictures('memeQs', {
+            data: {
+              url: QsPic,
+              answer,
+              level: qsDegree(degree),
+              points: questionPoints(degree),
+              tip: '',
+              timeout: true,
+            },
+          }),
+          caption,
+          fallback: `${caption}\n正确答案：${answer}\n本轮难度：${qsDegree(degree)} · 答对 +${questionPoints(degree)} 分`,
+          buttons: menu,
+          current: () => !currentRound(guild),
+        }).catch(useErrorHandler);
       });
       const { round, mixedAns, QsPic, group } = question;
       const hint = `${event.current.Platform === 'qq-bot' ? '点击按钮或' : ''}回复序号（如 /0）`;
@@ -111,7 +126,7 @@ export default async () => {
       if (!current()) return;
       await sendCard({
         image: image || readFile(QsPic),
-        caption: image ? hint : tip + '\n\n' + options,
+        caption: image ? undefined : tip + '\n\n' + options,
         plainHint: '/结束 | /懂王排行',
         fallback: '题图加载失败。\n发送 /看图识梗 可重新出题。\n\n' + options,
         buttons: [
@@ -240,27 +255,28 @@ export default async () => {
       const round = currentRound(guild)!;
       const tip =
         (result.correct
-          ? `答对啦！本轮 +${result.points} 分`
-          : `答错啦，本轮未得分。\n正确答案：【${result.answer}】${result.item.title}`) +
-        `\n当前积分：${result.score} 分\n${cfg.interval} 秒后自动发送下一题。`;
+          ? `答对啦！本轮 +${result.points} 分\n当前积分：${result.score} 分`
+          : `答错啦！正确答案是【${result.answer}】${result.item.title}。`) +
+        `\n${cfg.interval} 秒后下一题。`;
       const current = () => currentRound(guild) === round;
       try {
         await sendCard({
-          image: cfg.merge_img
-            ? Pictures('memeQs', {
-                data: {
-                  avatar: event.current.UserAvatar || '',
-                  name: event.current.UserName || event.current.UserId,
-                  correct: result.correct,
-                  answer: `【${result.answer}】${result.item.title}`,
-                  score: result.score,
-                  points: result.points,
-                  interval: cfg.interval,
-                  url: await answerImage(result.item.pic, result.item.id),
-                  tip,
-                },
-              })
-            : undefined,
+          image:
+            (cfg.merge_result ?? cfg.merge_img)
+              ? Pictures('memeQs', {
+                  data: {
+                    avatar: event.current.UserAvatar || '',
+                    name: event.current.UserName || event.current.UserId,
+                    correct: result.correct,
+                    answer: `【${result.answer}】${result.item.title}`,
+                    score: result.score,
+                    points: result.points,
+                    interval: cfg.interval,
+                    url: await answerImage(result.item.pic, result.item.id),
+                    tip,
+                  },
+                })
+              : undefined,
           plainHint: '/结束 | /懂王排行',
           fallback: tip,
           buttons: [

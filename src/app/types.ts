@@ -1,4 +1,7 @@
 interface ITheme {
+  luck_animation?: boolean;
+  luck_animation_seconds?: number;
+  favor_milestones?: boolean;
   bgurl: string;
   mask_color: string;
   mask_opacity: number;
@@ -22,6 +25,7 @@ interface IAi {
 interface IMeme {
   interval: number;
   timeout: number;
+  merge_result?: boolean;
   merge_img: boolean;
 }
 

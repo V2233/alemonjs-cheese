@@ -58,3 +58,34 @@ export default function MaterialCard({
     </CardPage>
   );
 }
+
+export function MissingCard({
+  data,
+}: {
+  data: { paths: string[]; page: number; pages: number; total: number };
+}) {
+  return (
+    <CardPage
+      title="缺失素材"
+      scene="mint"
+      meta={`共 ${data.total} 项 · 第 ${data.page} / ${data.pages} 页`}
+      footer="网络答案图不在本地素材包内"
+    >
+      <div className="cc-panel cc-list">
+        {data.paths.map((path) => {
+          const index = path.indexOf('/');
+          return (
+            <div className="cc-line cc-row" key={path}>
+              <span className="cc-pill" style={{ flexShrink: 0 }}>
+                {index === -1 ? '素材' : path.slice(0, index)}
+              </span>
+              <b className="cc-text" style={{ overflowWrap: 'anywhere', fontSize: 16 }}>
+                {path.slice(index + 1)}
+              </b>
+            </div>
+          );
+        })}
+      </div>
+    </CardPage>
+  );
+}

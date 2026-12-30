@@ -105,10 +105,18 @@ async function managed(key: Key, path: string) {
       if (!file.isFile() || !Object.hasOwn(base[key].files, file.name)) throw Error('素材目录含额外文件');
   }
 }
+export async function canUninstall(key: Key) {
+  try {
+    await managed(key, installed(key));
+    return true;
+  } catch {
+    return false;
+  }
+}
 async function run(key: Key, action: Action) {
   const label = labels[key];
   const dest = installed(key);
-  const old = current(key);
+  const old = current(key, true);
   if (action === '检查') return check(key);
   if (action === '安装' && old) return label + '已安装，可检查或更新';
   if (action === '更新' && !existsSync(dest)) return label + '未安装，跳过更新';

@@ -179,8 +179,9 @@ export default async () => {
         : event.current.MessageText.includes('诅咒')
           ? '诅咒'
           : null;
+      const actor = effect || atUser ? ensureUser(event.current.UserId) : user;
       if (effect) {
-        const self = ensureUser(event.current.UserId);
+        const self = actor;
         if (!(effect === '祝福' ? self.blessNums : self.curseNums)) {
           await sendAtText(
             effect === '祝福'
@@ -226,49 +227,33 @@ export default async () => {
         bgUrl,
       };
 
-      const nextStep = user.debris >= 7 ? '可发送 /逆天改命 换一签。' : '明天再来收集碎片吧。';
-      const receipt = `改命成功！\n消耗 7 个碎片，补回 ${addDebris} 个。`;
-      let mixText: string;
-      if (starCount == 7) {
-        const { blessNums, curseNums } = user;
-        if ((blessNums && blessNums > 0) || (curseNums && curseNums > 0)) {
-          mixText = `/祝福@群友  剩余 ${blessNums || 0} 次\n/诅咒@群友  剩余 ${curseNums || 0} 次`;
-        } else {
-          mixText = `祝福和诅咒次数已用完。`;
-        }
-        if (reroll) mixText = receipt + '\n' + mixText;
-      } else if (starCount == 0) {
-        const curseNums = user.curseNums;
-        if (curseNums && curseNums > 0) {
-          mixText = `/诅咒@群友  剩余 ${curseNums} 次`;
-        } else {
-          mixText = `明天再来抽一签吧。`;
-        }
-      } else {
-        if (reroll) {
-          mixText = receipt;
+      const lines: string[] = [];
+      if (reroll) {
+        lines.push('改命成功！', `消耗 7 个碎片，补回 ${addDebris} 个。`);
+        if (starCount !== 7 && cfg.luck_animation !== false) {
           const animation = resolveMaterial('luck', luckyData.luckyCharm + '.gif');
           if (animation) {
             try {
               await sendAtImage(readFileSync(animation), { buttons: [[['运势帮助', '/奶酪帮助 运势']]] });
-              await sleep(15000);
+              const delay = Number(cfg.luck_animation_seconds ?? 3);
+              await sleep((Number.isFinite(delay) ? Math.max(0, Math.min(delay, 60)) : 3) * 1000);
             } catch {
               logger.warn('[cheese] 运势动画不可用，继续发送结果');
             }
           }
-        } else if (user.isTested) {
-          mixText = `今天的碎片已经领过啦。\n${nextStep}`;
-        } else {
-          mixText = `获得 ${addDebris} 个命运碎片！\n${nextStep}`;
         }
       }
-
-      if (/诅咒/.test(event.current.MessageText)) {
-        mixText = `诅咒已生效。`;
+      if (!effect && !atUser && (reroll || !user.isTested)) {
+        if (starCount === 7) lines.push('获得祝福和诅咒机会，各 1 次。');
+        else if (starCount === 0) lines.push('获得 1 次诅咒机会。');
+        else if (!reroll) lines.push(`获得 ${addDebris} 个命运碎片！`);
       }
-      if (/祝福/.test(event.current.MessageText)) {
-        mixText = `祝福已生效。`;
-      }
+      const mixText = lines.join('\n');
+      const actions: Button[] = [];
+      if (actor.blessNums > 0) actions.push(gifts[0]);
+      if (actor.curseNums > 0) actions.push(gifts[1]);
+      if (!atUser && user.debris >= 7 && starCount < 7) actions.push(['逆天改命', '/逆天改命', 'input']);
+      if (atUser) actions.push(overview[0]);
 
       const data = {
         ...fortuneData,
@@ -280,23 +265,33 @@ export default async () => {
       await sendCard({
         image: Pictures('todayLuck', { data }),
         caption: mixText,
-        fallback: [
-          `${fortuneSummary}  ${fortuneData.luckyStar}`,
-          signText,
-          unSignText,
-          mixText,
-          `碎片余额：${user.debris} 个`,
-        ].join('\n\n'),
+        md:
+          effect && atUser
+            ? (md) =>
+                md
+                  .addText(effect === '祝福' ? '你将好运送给了 ' : '你向 ')
+                  .addMention(atUser.UserId)
+                  .addText(
+                    (effect === '诅咒' ? ' 送出了诅咒。' : '。') +
+                      `\n剩余${effect}次数：${effect === '祝福' ? actor.blessNums : actor.curseNums}`
+                  )
+            : undefined,
+        fallback:
+          [
+            `${fortuneSummary}  ${fortuneData.luckyStar}`,
+            signText,
+            unSignText,
+            mixText,
+            `碎片余额：${user.debris} 个`,
+          ]
+            .filter(Boolean)
+            .join('\n\n') + (effect ? '\n' : ''),
         buttons: [
           [
-            ['历史运势', '历史运势'],
-            ['财富榜', '运势财富榜'],
+            ['历史运势', '/历史运势'],
+            ['财富榜', '/运势财富榜'],
           ],
-          gifts,
-          [
-            ['逆天改命', '逆天改命', 'input'],
-            ['今日运势', '今日运势'],
-          ],
+          actions,
         ],
       });
     }

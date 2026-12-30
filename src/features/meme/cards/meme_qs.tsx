@@ -3,6 +3,7 @@ import type { IGengItem } from '@src/features/meme/types';
 import { Avatar, CardPage, Section } from '@src/shared/components/CardPage';
 interface Question {
   url: string;
+  timeout?: boolean;
   tip: string;
   choices?: IGengItem[];
   avatar?: string;
@@ -23,7 +24,9 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
       ? `${d.level} · 限时 ${d.seconds} 秒 · 答对 +${d.points} 分`
       : playing
         ? d.tip
-        : '本轮结束';
+        : d.timeout
+          ? `${d.level} · 答对 +${d.points} 分`
+          : '本轮结束';
   const dense = (d.choices?.length ?? 0) >= 8;
   return (
     <CardPage
@@ -31,7 +34,13 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
       scene={playing ? 'quiz' : d.correct ? 'rank' : 'quiz'}
       title={title}
       meta={meta}
-      footer={playing ? '首个有效回答计分 · 序号从 0 开始' : '发送「/结束」可停止竞答'}
+      footer={
+        d.timeout
+          ? '发送 /看图识梗 再来一题'
+          : playing
+            ? '首个有效回答计分 · 序号从 0 开始'
+            : '发送「/结束」可停止竞答'
+      }
     >
       <div className="cc-panel cc-center cc-frame">
         <img
@@ -70,7 +79,7 @@ export default function MemeQs({ data: d }: { data: Question; theme?: string }) 
             ))}
           </div>
         </Section>
-      ) : (
+      ) : d.timeout ? null : (
         <div
           className="cc-panel cc-row"
           style={{ marginTop: 15, borderLeft: `6px solid ${d.correct ? '#14b883' : '#ff8057'}` }}

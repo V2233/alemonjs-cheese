@@ -21,12 +21,13 @@ export default async () => {
   await useErrorContext(async () => {
     const txt = event.current.MessageText.replace(/.*奶酪设置/, '');
     const pages = settingPages(Cfg.description);
-    const show = (page?: string) => {
+    const show = (page?: string, changed?: string) => {
       const data = Cfg.description;
       const selected = settingPages(data).find((p) => p.name === page);
       const links = pages.map<Button>((p) => [p.name, p.command]);
       return sendCard({
-        image: Pictures('setting', { data, page }),
+        image: Pictures('setting', { data, page, changed }),
+        caption: changed ? '设置已保存 ✓' : undefined,
         buttons: [
           links.slice(0, 3),
           links.slice(3),
@@ -35,10 +36,12 @@ export default async () => {
             ['奶酪帮助', '奶酪帮助'],
           ],
         ],
-        fallback: (selected
-          ? selected.group.value.map((p) => p.title + '\n' + p.desc)
-          : pages.map((p) => p.command)
-        ).join(selected ? '\n\n' : '\n'),
+        fallback:
+          (changed ? '设置已保存 ✓\n' : '') +
+          (selected
+            ? selected.group.value.map((p) => p.title + '\n' + p.desc)
+            : pages.map((p) => p.command)
+          ).join(selected ? '\n\n' : '\n'),
       });
     };
     const requested = pages.find((p) => p.name === txt.trim());
@@ -65,7 +68,9 @@ export default async () => {
     await sleep(500);
 
     await show(
-      pages.find((p) => p.group.value.some((v) => v.prop === field.prop && p.group.key === field.group))?.name
+      pages.find((p) => p.group.value.some((v) => v.prop === field.prop && p.group.key === field.group))
+        ?.name,
+      raw ? field.prop : undefined
     );
   });
 };

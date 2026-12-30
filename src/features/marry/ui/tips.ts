@@ -5,8 +5,7 @@ const relationship = [
   ['亲密排行', '/亲密排行'],
 ] as const;
 
-export const marriageButtons: Buttons = [
-  relationship,
+const matching: Buttons = [
   [
     ['娶群友', '/娶群友', 'input'],
     ['嫁群友', '/嫁群友', 'input'],
@@ -16,11 +15,17 @@ export const marriageButtons: Buttons = [
     ['强娶', '/强娶', 'input'],
     ['强嫁', '/强嫁', 'input'],
   ],
+];
+export const singleButtons: Buttons = [...matching, [['亲密排行', '/亲密排行']]];
+export const pairedButtons: Buttons = [
+  relationship,
   [
     ['老婆亲亲', '/老婆亲亲', 'input'],
     ['闹离婚', '/闹离婚', 'input'],
   ],
 ];
+
+export const marriageButtons: Buttons = [relationship, ...matching, ...pairedButtons.slice(1)];
 
 export function favorButtons(role: string): Buttons {
   return [
@@ -28,9 +33,6 @@ export function favorButtons(role: string): Buttons {
       row.map((action) => [role + action, '/' + role + action, 'input'] as const)
     ),
     relationship,
-    [
-      ['群友帮助', '/奶酪帮助 群友'],
-      ['闹离婚', '/闹离婚', 'input'],
-    ],
+    [['闹离婚', '/闹离婚', 'input']],
   ];
 }

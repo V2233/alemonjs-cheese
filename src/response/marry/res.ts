@@ -11,7 +11,8 @@ import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
 import { getGlobalEventStore, useEventStore } from '@src/infrastructure/state/index';
 
-import { type FormatMarkDown, ResultCode, useEvent, useMention } from 'alemonjs';
+import Cfg from '@src/app/config';
+import { ResultCode, useEvent, useMention } from 'alemonjs';
 
 import { applyFavor, FavorResult } from '@src/features/marry/service/favor';
 import {
@@ -22,7 +23,7 @@ import {
   stealMarriage,
 } from '@src/features/marry/service/marriage';
 import { getRankPage } from '@src/features/marry/service/rank';
-import { marriageButtons, favorButtons } from '@src/features/marry/ui/tips';
+import { singleButtons, pairedButtons, favorButtons } from '@src/features/marry/ui/tips';
 import { getPartner } from '@src/features/marry/utils/pair';
 
 const sliceNum = chatRankSize;
@@ -48,8 +49,9 @@ export default async () => {
     }
     const store = useEventStore();
     const group = await store.getGroup();
+    const marriageButtons = findMarriageByUser(event.current.UserId) ? pairedButtons : singleButtons;
 
-    const replyWithPartner = async (partnerId: string, buildFmd: (fmd: FormatMarkDown) => FormatMarkDown) => {
+    const replyWithPartner = async (partnerId: string, kind?: 'match' | 'steal') => {
       const marriage = findMarriageByUser(event.current.UserId);
       const me = group?.members?.[event.current.UserId];
       const member = group?.members?.[partnerId];
@@ -62,6 +64,7 @@ export default async () => {
         image: marriage
           ? Pictures('couple', {
               data: {
+                kind: kind ? 'new' : undefined,
                 people: [
                   {
                     name: me?.username || event.current.UserName || event.current.UserId,
@@ -77,9 +80,15 @@ export default async () => {
               },
             })
           : undefined,
-        fallback: '',
-        buttons: marriageButtons,
-        md: buildFmd,
+        fallback: `伴侣：${other?.username || member?.username || partnerId}\n亲密值：${marriage?.favor.toFixed(2) ?? '未知'}\n`,
+        buttons: favorButtons(/嫁/.test(event.current.MessageText) ? '老公' : '老婆'),
+        md: kind
+          ? (md) =>
+              md
+                .addText(kind === 'match' ? '恭喜你和 ' : '你成功抢到了 ')
+                .addMention(partnerId)
+                .addText(kind === 'match' ? ' 喜结良缘！' : '！')
+          : undefined,
       });
     };
 
@@ -164,7 +173,7 @@ export default async () => {
         });
         return;
       }
-      await replyWithPartner(partner, (fmd) => fmd.addText(`打个招呼吧，`).addMention(partner));
+      await replyWithPartner(partner);
       return;
     }
 
@@ -188,7 +197,7 @@ export default async () => {
       const myMarriage = findMarriageByUser(event.current.UserId);
       if (myMarriage) {
         const partner = getPartner(myMarriage, event.current.UserId);
-        await replyWithPartner(partner, (fmd) => fmd.addText(`已经配对啦，`).addMention(partner));
+        await replyWithPartner(partner);
         return;
       }
 
@@ -198,7 +207,7 @@ export default async () => {
       }
 
       createMarriage(event.current.UserId, atId);
-      await replyWithPartner(atId, (fmd) => fmd.addText(`配对成功，`).addMention(atId));
+      await replyWithPartner(atId, 'match');
       return;
     }
 
@@ -239,7 +248,7 @@ export default async () => {
       }
 
       stealMarriage(event.current.UserId, atId, targetMarriage.marriageId);
-      await replyWithPartner(atId, (fmd) => fmd.addText(`抢到啦，`).addMention(atId));
+      await replyWithPartner(atId, 'steal');
       return;
     }
 
@@ -270,7 +279,12 @@ export default async () => {
       await sendCard({
         image: Pictures('agreement', { data }),
         fallback: agreement,
-        buttons: [[['确认离婚', '确认离婚', 'input']], ...marriageButtons],
+        buttons: [
+          [
+            ['确认离婚', '/确认离婚', 'input'],
+            ['我对象呢', '/我对象呢'],
+          ],
+        ],
       });
       return;
     }
@@ -281,7 +295,31 @@ export default async () => {
         await sendAtText(`醒醒吧，你连对象都没有，跟锤子离婚呢~`, { buttons: marriageButtons });
         return;
       }
-      await sendAtText(`没想到你们走到了这一步，那就将来再会吧~`, { buttons: marriageButtons });
+      const people = [result.spouseA, result.spouseB].map((id) => ({
+        name: group?.members?.[id]?.username || id,
+        avatar: group?.members?.[id]?.avatar,
+      }));
+      const caption = '山水有相逢，愿彼此往后都好。';
+      await sendCard({
+        image: Pictures('couple', {
+          data: {
+            kind: 'farewell',
+            people,
+            createdAt: result.createdAt,
+            endedAt: Date.now(),
+            favor: result.favor,
+          },
+        }),
+        caption,
+        fallback: `关系已解除：${people.map((p) => p.name).join(' × ')}\n最终亲密值：${result.favor.toFixed(2)}\n${caption}`,
+        buttons: [
+          [
+            ['娶群友', '/娶群友', 'input'],
+            ['嫁群友', '/嫁群友', 'input'],
+          ],
+          [['亲密排行', '/亲密排行']],
+        ],
+      });
       return;
     }
 
@@ -294,7 +332,7 @@ export default async () => {
       );
       if (status === 'existing') {
         const partner = picked;
-        await replyWithPartner(partner, (fmd) => fmd.addText(`已经配对啦，`).addMention(partner));
+        await replyWithPartner(partner);
         return;
       }
 
@@ -305,7 +343,7 @@ export default async () => {
         return;
       }
 
-      await replyWithPartner(picked, (fmd) => fmd.addText('配对成功，').addMention(picked));
+      await replyWithPartner(picked, 'match');
       return;
     }
 
@@ -356,10 +394,35 @@ export default async () => {
 
       const change = action === 'hit' ? '清零' : (result.delta > 0 ? '+' : '') + result.delta.toFixed(2);
       const favor = result.favor.toFixed(2);
+      const milestone = Cfg.getConfig('theme').favor_milestones !== false && result.milestone;
+      const buttons = favorButtons(favorMatch[1]);
+      if (!milestone) {
+        const actions = {
+          kiss: '你轻轻亲了',
+          shy: '你悄悄靠近了',
+          shopping: '你为对方清空了购物车，',
+          cook: '你把刚做好的饭端给了',
+          hit: '你敲了敲',
+        };
+        await sendAtText('', {
+          buttons,
+          md: (md) =>
+            md
+              .addText(actions[action] + ' ')
+              .addMention(partner)
+              .addNewline()
+              .addText(`亲密值 ${change} · 当前 ${favor}\n${result.cdSeconds} 秒后可再次互动`),
+        });
+        return;
+      }
+      const names = [
+        event.current.UserName || event.current.UserId,
+        group?.members?.[partner]?.username || partner,
+      ].join(' × ');
       await sendCard({
-        image: Pictures('favor', { data: { change, favor, seconds: result.cdSeconds } }),
-        fallback: `亲密值变化：${change}\n当前亲密值：${favor}\n本次冷却 ${result.cdSeconds} 秒\n`,
-        buttons: favorButtons(favorMatch[1]),
+        image: Pictures('favor', { data: { change, favor, seconds: result.cdSeconds, milestone, names } }),
+        fallback: `${milestone}\n亲密值变化：${change}\n当前亲密值：${favor}\n本次冷却 ${result.cdSeconds} 秒\n`,
+        buttons,
         md: (fmd) => fmd.addText(favorMatch[2] + ' · ').addMention(partner),
       });
       return;

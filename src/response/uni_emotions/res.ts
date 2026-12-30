@@ -11,7 +11,13 @@ import { ResultCode, useEvent, useMention } from 'alemonjs';
 
 import { mixMode, modePage, modePageFor, modePages } from '@src/features/uni_emotions/utils/mixMode';
 
-type Search = { token: string; list: IEmoDetail[]; keyword: string; page: number };
+type Search = {
+  selected?: { token: string; id: number; originUrl: string };
+  token: string;
+  list: IEmoDetail[];
+  keyword: string;
+  page: number;
+};
 const searches = new Map<string, Search>();
 const tools: Buttons = [
   [
@@ -31,7 +37,8 @@ function remember<T>(records: Map<string, T>, key: string, value: T) {
   records.set(key, value);
 }
 
-function showModes(page: number, mixBlendMode: string) {
+function showModes(page: number, mixBlendMode: string, token?: string) {
+  const suffix = token ? ' @' + token : '';
   if (page < 1 || page > modePages)
     return sendAtText(`混合模式共 ${modePages} 页，请选择有效页码。`, {
       buttons: [
@@ -43,9 +50,11 @@ function showModes(page: number, mixBlendMode: string) {
     });
   const data = modePage(page, mixBlendMode);
   const nav: Button[] = [];
-  if (page > 1) nav.push(['上一页', `/混合模式第${page - 1}页`]);
-  if (page < modePages) nav.push(['下一页', `/混合模式第${page + 1}页`]);
-  const choices = data.items.map(({ id, desc, label }) => [id + (label ?? desc), `/混合模式${id}`] as const);
+  if (page > 1) nav.push(['上一页', `/混合模式第${page - 1}页` + suffix]);
+  if (page < modePages) nav.push(['下一页', `/混合模式第${page + 1}页` + suffix]);
+  const choices = data.items.map(
+    ({ id, desc, label }) => [id + (label ?? desc), `/混合模式${id}` + suffix] as const
+  );
   return sendCard({
     image: Pictures('blendModes', { data }),
     fallback: [
@@ -141,12 +150,47 @@ export default async () => {
       });
     }
     if (/混合模式(.*)/.test(text)) {
-      const browse = text.match(/混合模式(?:\s*第(\d+)页)?$/);
-      if (browse) return showModes(Number(browse[1] ?? 1), mixBlendMode);
-      const id = Number(text.replace(/.*混合模式/, ''));
+      const bound = text.match(/ @([a-f0-9-]+)$/);
+      if (bound && bound[1] !== last?.selected?.token)
+        return sendAtText('素材已切换，请从当前素材重新选择模式。', { buttons: tools });
+      const command = bound ? text.slice(0, -bound[0].length) : text;
+      const browse = command.match(/混合模式(?:\s*第(\d+)页)?$/);
+      if (browse) return showModes(Number(browse[1] ?? 1), mixBlendMode, last?.selected?.token);
+      const id = Number(command.replace(/.*混合模式/, ''));
       if (!Number.isInteger(id) || id < 1 || id > mixMode.length)
         return sendAtText(`请选择 1 到 ${mixMode.length} 号混合模式。`, { buttons: tools });
-      remember(modes, key, mixMode[id - 1].name);
+      const mode = mixMode[id - 1];
+      remember(modes, key, mode.name);
+      if (last?.selected?.originUrl) {
+        const selection = { ...last.selected };
+        last.selected = selection;
+        const suffix = ' @' + selection.token;
+        const caption = `已切换为${mode.desc}。`;
+        return sendCard({
+          image: async () =>
+            Pictures('makeEmo', {
+              data: {
+                originUrl: selection.originUrl,
+                maskUrl: await cacheMask(await download(last.list[selection.id].url)),
+                mixBlendMode: mode.name,
+              },
+            }),
+          current: () => searches.get(key) === last && last.selected === selection,
+          caption,
+          fallback: caption + '\n预览生成失败，请重新选择素材。',
+          buttons: [
+            [
+              ['上一模式', '/混合模式' + (id === 1 ? mixMode.length : id - 1) + suffix],
+              ['下一模式', '/混合模式' + (id === mixMode.length ? 1 : id + 1) + suffix],
+            ],
+            [
+              ['返回本页', '/混合模式第' + modePageFor(id) + '页' + suffix],
+              ['查看原图', `/获取图片${selection.id} @${last.token}`],
+            ],
+            [['重新搜索', '/搜索图片', 'input']],
+          ],
+        });
+      }
       return sendAtText(`混合模式已更改为【${mixMode[id - 1].desc}】`, {
         buttons: [
           [
@@ -195,24 +239,28 @@ export default async () => {
       return sendAtText('请先发送 /搜索图片 关键词，并使用列表中的序号。', { buttons: tools });
     const suffix = ' @' + last.token;
     const preview = match[1] === '获取图片';
+    const selected = { token: randomUUID(), id, originUrl: '' };
+    last.selected = selected;
     const [mention] = useMention(event.current);
     const botSelf = await mention.findOne({ IsBot: false });
     const user = botSelf.code === ResultCode.Ok ? botSelf.data : null;
     const originUrl =
       (user || event.current).UserAvatar || `https://q1.qlogo.cn/g?b=qq&s=0&nk=${event.current.UserId}`;
+    if (last.selected !== selected || searches.get(key) !== last) return;
+    selected.originUrl = originUrl;
     return sendCard({
       image: async () => {
         const buffer = await download(url);
         if (preview) return buffer;
         return Pictures('makeEmo', { data: { originUrl, maskUrl: await cacheMask(buffer), mixBlendMode } });
       },
-      current: () => searches.get(key) === last,
+      current: () => searches.get(key) === last && last.selected === selected,
       plainHint: (preview ? '/合成头像' : '/获取图片') + id + '\n/混合模式\n/搜索图片 关键词',
       fallback: '素材加载失败，请重新搜索或重试。',
       buttons: [
         [
           preview ? ['合成头像', '合成头像' + id + suffix] : ['查看原图', '获取图片' + id + suffix],
-          ['混合模式', '混合模式'],
+          ['混合模式', '/混合模式 @' + selected.token],
         ],
         [['搜索图片', '搜索图片', 'input']],
       ],

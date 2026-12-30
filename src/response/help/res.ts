@@ -12,18 +12,53 @@ import { readFileSync } from 'fs';
 import YAML from 'yaml';
 import { join, resolve } from 'path';
 
+type HelpGroup = { title: string; desc?: string; list: { label: string; desc: string }[] };
+function customPages(groups: HelpGroup[]) {
+  const pages: HelpGroup[][] = [[]];
+  let count = 0;
+  for (const group of groups) {
+    for (let i = 0; i < group.list.length || i === 0;) {
+      if (count === 8 || pages.at(-1)!.length >= 2) {
+        pages.push([]);
+        count = 0;
+      }
+      const list = group.list.slice(i, i + 8 - count);
+      pages.at(-1)!.push({ ...group, list });
+      count += list.length;
+      if (!list.length) break;
+      i += list.length;
+    }
+  }
+  return pages;
+}
+
 export default async () => {
   const [event, next] = useEvent({ selects: ['message.create', 'private.message.create'] });
 
   await useErrorContext(async () => {
+    const text = event.current.MessageText;
+    const configCommand = text.match(/^[#/]?奶酪(查看|更改)帮助配置/);
+    const saving = configCommand?.[1] === '更改';
+    let previewCustom = false;
+    if (saving) {
+      if (!event.current.IsMaster) {
+        await sendAtText('请找主人进行设置~', { buttons: [[['奶酪帮助', '/奶酪帮助']]] });
+        return;
+      }
+      const data = YAML.parse(event.current.MessageText.slice(configCommand[0].length).replace(/^\+/, ''));
+      if (!data || typeof data !== 'object' || Array.isArray(data))
+        throw new Error('帮助配置必须为 YAML 对象');
+      if (data.custom?.reg) new RegExp(data.custom.reg);
+      Cfg.setYamlAll('help', data);
+      previewCustom = !!data.custom;
+    }
     const help = Cfg.getConfig('help');
-    const custom_reg = new RegExp(help?.custom?.reg || '^我的帮助');
-
-    // 配置正文可能包含自定义帮助触发词，管理指令优先。
-    const configCommand = event.current.MessageText.match(/^[#/]?奶酪(查看|更改)帮助配置/);
-    const custom = !configCommand && custom_reg.test(event.current.MessageText);
-    const menu = event.current.MessageText.match(/^(?:\/|#)?奶酪帮助(?: (运势|识梗|群友|工具|素材))?$/);
-    if (custom || menu) {
+    const pageCommand = text.match(/^[#/]?奶酪自定义帮助第(\d+)页$/);
+    const custom = saving
+      ? previewCustom
+      : !configCommand && (!!pageCommand || new RegExp(help?.custom?.reg || '^我的帮助').test(text));
+    const menu = text.match(/^(?:\/|#)?奶酪帮助(?: (运势|识梗|群友|工具|素材))?$/);
+    if (custom || menu || saving) {
       const category = custom ? undefined : menu?.[1];
       const groups: Record<string, string[]> = {
         素材: [],
@@ -111,6 +146,12 @@ export default async () => {
               ['素材状态', '/奶酪素材'],
             ],
       ];
+      const edit: Buttons = [
+        [
+          ['查看配置', '/奶酪查看帮助配置'],
+          ['继续修改', '/奶酪更改帮助配置', 'input'],
+        ],
+      ];
       const buttons: Buttons = custom
         ? [[['奶酪帮助', '奶酪帮助']]]
         : category
@@ -120,7 +161,9 @@ export default async () => {
                 : actions[category]),
               [['返回导航', '/奶酪帮助']],
             ]
-          : home;
+          : saving
+            ? [navigation.slice(0, 3), navigation.slice(3), ...edit]
+            : home;
       let logoImg = help?.custom?.logo_img as string;
       if (custom && logoImg && !logoImg.startsWith('http')) logoImg = resolve(pluginInfo.DATA_PATH, logoImg);
       const list = [...((custom ? help.custom?.list : help.default) ?? [])];
@@ -138,11 +181,26 @@ export default async () => {
           ],
         });
       }
-      const visible = category ? list.filter((group) => groups[category].includes(group.title)) : list;
+      const pages = custom ? customPages(list) : [];
+      const page = Math.min(Number(pageCommand?.[1]) || 1, pages.length);
+      const nav: Button[] = [];
+      if (page > 1) nav.push(['上一页', '/奶酪自定义帮助第' + (page - 1) + '页']);
+      if (page < pages.length) nav.push(['下一页', '/奶酪自定义帮助第' + (page + 1) + '页']);
+      const visible = custom
+        ? pages[page - 1]
+        : category
+          ? list.filter((group) => groups[category].includes(group.title))
+          : list;
       const overview = !custom && !category;
       const materials = category === '素材';
       const data = custom
-        ? { ...help.custom, list: visible, logo_img: logoImg }
+        ? {
+            ...help.custom,
+            title:
+              (help.custom?.title || '自定义帮助') + (pages.length > 1 ? ` · ${page}/${pages.length}` : ''),
+            list: visible,
+            logo_img: logoImg,
+          }
         : {
             title: category ? '奶酪帮助 · ' + category : '奶酪帮助',
             desc: 'Cheese Menu',
@@ -153,8 +211,10 @@ export default async () => {
         image: Pictures('help', {
           data: { ...data, category, materials, overview, avatars: enabled, tools: category === '工具' },
         }),
-        buttons,
+        buttons: custom ? [nav, ...buttons, ...(saving ? edit : [])] : buttons,
+        caption: saving ? '帮助配置已更新。' : undefined,
         fallback: [
+          ...(saving ? ['帮助配置已更新。'] : []),
           data.title,
           ...(overview
             ? directory.map((row) => row.command + '\n' + row.desc)
@@ -170,50 +230,30 @@ export default async () => {
 
     if (configCommand) {
       const yamlPath = join(pluginInfo.DATA_PATH, 'config', 'help.yaml');
-      if (configCommand[1] === '更改') {
-        if (!event.current.IsMaster) {
-          await sendAtText('请找主人进行设置~', { buttons: [[['奶酪帮助', '/奶酪帮助']]] });
-          return;
+      const pages = [''];
+      for (const line of readFileSync(yamlPath, 'utf-8').split(/(?<=\n)/)) {
+        for (const part of line.match(/[\s\S]{1,800}/gu) ?? []) {
+          if (pages.at(-1) && pages.at(-1).length + part.length > 800) pages.push('');
+          pages[pages.length - 1] += part;
         }
-        const data = YAML.parse(event.current.MessageText.slice(configCommand[0].length).replace(/^\+/, ''));
-        if (!data || typeof data !== 'object' || Array.isArray(data))
-          throw new Error('帮助配置必须为 YAML 对象');
-        if (data.custom?.reg) new RegExp(data.custom.reg);
-        Cfg.setYamlAll('help', data);
-        await sendAtText('修改成功！', {
+      }
+      const requested = Number(event.current.MessageText.match(/查看帮助配置\s*(\d+)$/)?.[1]) || 1;
+      const page = Math.min(requested, pages.length);
+      const nav: Button[] = [];
+      if (page > 1) nav.push(['上一页', '/奶酪查看帮助配置 ' + (page - 1)]);
+      if (page < pages.length) nav.push(['下一页', '/奶酪查看帮助配置 ' + (page + 1)]);
+      await sendAtText(
+        `帮助配置 · ${page}/${pages.length}\n\n${pages[page - 1]}\n\n修改时请在 /奶酪更改帮助配置 后附上完整 YAML。`,
+        {
           buttons: [
+            nav,
             [
-              ['查看配置', '/奶酪查看帮助配置'],
+              ['更改配置', '/奶酪更改帮助配置', 'input'],
               ['奶酪帮助', '/奶酪帮助'],
             ],
           ],
-        });
-      } else {
-        const pages = [''];
-        for (const line of readFileSync(yamlPath, 'utf-8').split(/(?<=\n)/)) {
-          for (const part of line.match(/[\s\S]{1,800}/gu) ?? []) {
-            if (pages.at(-1) && pages.at(-1).length + part.length > 800) pages.push('');
-            pages[pages.length - 1] += part;
-          }
         }
-        const requested = Number(event.current.MessageText.match(/查看帮助配置\s*(\d+)$/)?.[1]) || 1;
-        const page = Math.min(requested, pages.length);
-        const nav: Button[] = [];
-        if (page > 1) nav.push(['上一页', '/奶酪查看帮助配置 ' + (page - 1)]);
-        if (page < pages.length) nav.push(['下一页', '/奶酪查看帮助配置 ' + (page + 1)]);
-        await sendAtText(
-          `帮助配置 · ${page}/${pages.length}\n\n${pages[page - 1]}\n\n修改时请在 /奶酪更改帮助配置 后附上完整 YAML。`,
-          {
-            buttons: [
-              nav,
-              [
-                ['更改配置', '/奶酪更改帮助配置', 'input'],
-                ['奶酪帮助', '/奶酪帮助'],
-              ],
-            ],
-          }
-        );
-      }
+      );
       return;
     }
 

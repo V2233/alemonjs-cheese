@@ -10,6 +10,11 @@ export function updateSetting(section: string, key: string, raw: unknown) {
   if (typeof option.value === 'boolean' && (raw === 'true' || raw === 'false')) value = raw === 'true';
   if (typeof value !== typeof option.value || (typeof value === 'number' && !Number.isFinite(value)))
     throw new Error('配置值类型错误');
+  if (
+    key === 'luck_animation_seconds' &&
+    (typeof value !== 'number' || value < 0 || value > 60 || !String(raw ?? '').trim())
+  )
+    throw new Error('改命动画等待时间应为 0 至 60 秒');
   return value;
 }
 export function saveSettings(input: { key: string; value: { prop: string; value: unknown }[] }) {

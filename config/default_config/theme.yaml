@@ -8,3 +8,6 @@ model: custom # light|darK|custom
 ratio: 1.5 # 渲染时分辨率，表示原图的多少倍，越大图片体积平方级增大
 compress: 0 #目标压缩单位kB，为0则表示不压缩
 quality: 90 #图像质量，低于100则强制转成jpeg有损压缩
+luck_animation: true # 播放改命动画
+luck_animation_seconds: 3 # 动画到结果的等待秒数
+favor_milestones: true # 首次互动和亲密里程碑纪念卡

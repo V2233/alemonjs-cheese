@@ -6,13 +6,18 @@ import { CardPage, Section } from '@src/shared/components/CardPage';
 export default function Setting({
   data,
   page,
+  changed,
 }: {
   data: typeof Cfg.description;
   page?: string;
+  changed?: string;
   theme?: string;
 }) {
   const pages = settingPages(data);
   const selected = pages.find((p) => p.name === page);
+  const example = selected?.group.value.some((field) => field.prop === 'luck_animation')
+    ? '/奶酪设置改命动画等待时间3'
+    : '/奶酪设置主题模式dark';
   return (
     <CardPage
       title={selected ? '设置 · ' + selected.name : '奶酪设置'}
@@ -22,7 +27,7 @@ export default function Setting({
     >
       <div className="cc-tile">
         <small>指令示例</small>
-        <b className="cc-accent">/奶酪设置主题模式dark</b>
+        <b className="cc-accent">{example}</b>
       </div>
       {!selected && (
         <Section title="设置目录" extra={pages.length + ' 页'}>
@@ -49,7 +54,20 @@ export default function Setting({
               const value = p.prop === 'api_key' ? '已隐藏' : String(p.value ?? '') || '未设置';
               const wide = value.length > 15;
               return (
-                <div key={p.prop} className={'cc-line' + (wide ? '' : ' cc-row')}>
+                <div
+                  key={p.prop}
+                  style={
+                    changed === p.prop
+                      ? {
+                          background: 'var(--tint)',
+                          borderRadius: 12,
+                          padding: '12px',
+                          borderLeft: '4px solid var(--accent)',
+                        }
+                      : undefined
+                  }
+                  className={'cc-line' + (wide ? '' : ' cc-row')}
+                >
                   <div className="cc-text">
                     <b>{p.title}</b>
                     <div className="cc-muted">{p.desc}</div>

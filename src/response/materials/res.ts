@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { useEvent } from 'alemonjs';
 import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { useErrorContext } from '@src/infrastructure/platform/error';
-import type { Buttons } from '@src/infrastructure/platform/buttonLayout';
+import type { Button, Buttons } from '@src/infrastructure/platform/buttonLayout';
 import { Pictures } from '@src/infrastructure/render/index';
 import { labels, status, missing, type Key } from '@src/infrastructure/materials/index';
-import { busy, manage } from '@src/infrastructure/materials/installer';
+import { busy, manage, canUninstall } from '@src/infrastructure/materials/installer';
 import { cacheSize, trimCache } from '@src/infrastructure/materials/cache';
 
 const keys: Key[] = ['meme', 'luck'];
@@ -15,13 +15,14 @@ const back: Buttons = [
     ['检查素材', '/奶酪检查素材'],
   ],
 ];
-function showStatus(results: string[], buttons: Buttons) {
+function showStatus(results: string[], buttons: Buttons, caption?: string) {
   const packs = keys.map((key) => ({ ...status(key), ...(busy(key) ? { source: '处理中' } : {}) }));
   const data = { packs, cache: (cacheSize() / 1048576).toFixed(2), missing: missing.size, results };
   return sendCard({
     image: Pictures('materials', { data }),
+    caption,
     fallback: [
-      ...results,
+      ...(caption ? [caption] : results),
       ...packs.map((p) => p.title + ' ' + p.source + ' ' + p.count + '/' + p.total + ' 张'),
       '缓存 ' + data.cache + ' MiB · 缺失 ' + data.missing + ' 条',
     ].join('\n'),
@@ -86,33 +87,48 @@ export default async () => {
         ],
       });
     }
-    if (text === '缺失素材') {
-      const list = [...missing];
-      return sendAtText(
-        list.length ? '最近缺失 ' + list.length + ' 项\n' + list.slice(-20).join('\n') : '暂无缺失记录。',
-        {
-          buttons: [
-            [
-              ['修复识梗', '/奶酪修复素材 识梗'],
-              ['修复运势', '/奶酪修复素材 运势'],
-            ],
-            ...back,
-          ],
-        }
-      );
+    const missed = text.match(/^缺失素材(?:\s*第?(\d+)页?)?$/);
+    if (missed) {
+      const all = [...missing].reverse();
+      const buttons: Buttons = [
+        [
+          ['修复识梗', '/奶酪修复素材 识梗'],
+          ['修复运势', '/奶酪修复素材 运势'],
+        ],
+        ...back,
+      ];
+      if (!all.length) return sendAtText('暂无缺失记录。', { buttons });
+      const pages = Math.ceil(all.length / 6);
+      const page = Math.max(1, Math.min(pages, Number(missed[1] || 1)));
+      const paths = all.slice((page - 1) * 6, page * 6);
+      const nav: Button[] = [];
+      if (page > 1) nav.push(['上一页', `/奶酪缺失素材 第${page - 1}页`]);
+      if (page < pages) nav.push(['下一页', `/奶酪缺失素材 第${page + 1}页`]);
+      return sendCard({
+        image: Pictures('missing', { data: { paths, page, pages, total: all.length } }),
+        fallback: [`缺失素材 · 第 ${page}/${pages} 页`, ...paths].join('\n'),
+        buttons: [nav, ...buttons],
+      });
     }
     if (text === '素材' || text === '素材状态') {
+      const packs = { meme: status('meme'), luck: status('luck') };
+      const ready = keys.filter((key) => packs[key].managed && !packs[key].damaged);
+      const removable: Key[] = [];
+      for (const key of keys) if (await canUninstall(key)) removable.push(key);
+      const damaged = keys.filter((key) => packs[key].damaged);
+      const install = keys
+        .filter((key) => !packs[key].managed && !packs[key].damaged)
+        .map((key) => ['安装' + labels[key], '/奶酪安装素材 ' + labels[key]] as const);
+      const manageButtons: Button[] = [];
+      if (install.length === 2) manageButtons.push(['安装全部', '/奶酪安装素材 全部']);
+      if (ready.length)
+        manageButtons.push(['更新素材', '/奶酪更新素材' + (damaged.length ? ' ' + labels[ready[0]] : '')]);
+      for (const key of damaged) manageButtons.push(['修复' + labels[key], '/奶酪修复素材 ' + labels[key]]);
       return showStatus(
         [],
         [
-          [
-            ['安装识梗', '/奶酪安装素材 识梗'],
-            ['安装运势', '/奶酪安装素材 运势'],
-          ],
-          [
-            ['安装全部', '/奶酪安装素材 全部'],
-            ['更新素材', '/奶酪更新素材'],
-          ],
+          install,
+          manageButtons,
           [
             ['检查素材', '/奶酪检查素材'],
             ['修复素材', '/奶酪修复素材'],
@@ -121,10 +137,7 @@ export default async () => {
             ['缺失素材', '/奶酪缺失素材'],
             ['清理缓存', '/奶酪清理缓存'],
           ],
-          [
-            ['卸载识梗', '/奶酪卸载素材 识梗'],
-            ['卸载运势', '/奶酪卸载素材 运势'],
-          ],
+          removable.map((key) => ['卸载' + labels[key], '/奶酪卸载素材 ' + labels[key]] as const),
         ]
       );
     }
@@ -154,6 +167,33 @@ export default async () => {
         );
       }
     }
-    await showStatus(lines, back);
+    if (action === '检查') return showStatus(lines, back);
+    const play: Button[] = [];
+    if (!e.IsPrivate) {
+      if (selected.includes('meme')) play.push(['看图识梗', '/看图识梗']);
+      if (selected.includes('luck')) play.push(['今日运势', '/今日运势']);
+    }
+    await showStatus(
+      [],
+      [
+        play,
+        [
+          ['素材状态', '/奶酪素材'],
+          ['缺失素材', '/奶酪缺失素材'],
+        ],
+        [['检查素材', '/奶酪检查素材']],
+      ],
+      lines
+        .map((line) =>
+          line
+            .replace(/已是 v[\d.]+$/, '无需更新。')
+            .replace(/未安装，跳过更新$/, '已跳过更新。')
+            .replace(/已安装，可检查或更新$/, '无需重复安装。')
+            .replace(/校验通过，共 \d+ 张$/, '校验通过，无需修复。')
+            .replace(/未选装$/, '已跳过修复。')
+            .replace(/成功 v[\d.]+ · \d+ 张$/, '完成。')
+        )
+        .join('\n')
+    );
   });
 };

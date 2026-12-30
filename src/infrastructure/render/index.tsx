@@ -1,6 +1,6 @@
 import BlendModes from '@src/features/uni_emotions/cards/blendModes';
 import Couple, { Agreement, Favor } from '@src/features/marry/cards/couple';
-import MaterialCard from '@src/features/materials/cards/status';
+import MaterialCard, { MissingCard } from '@src/features/materials/cards/status';
 import { EmoList, MakeEmo } from '@src/features/uni_emotions/cards/emotion';
 import Help from '@src/features/help/cards/help';
 import HtmlTemplate from '@src/shared/components/html_template';
@@ -22,6 +22,7 @@ const components = {
   agreement: Agreement,
   favor: Favor,
   materials: MaterialCard,
+  missing: MissingCard,
   help: Help,
   setting: Setting,
   todayLuck: TodayLuck,

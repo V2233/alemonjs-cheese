@@ -3,6 +3,8 @@ import { CardPage, Avatar } from '@src/shared/components/CardPage';
 import { Heart, Spark } from '@src/shared/components/Mascot';
 import { getTime } from '@src/shared/utils/index';
 interface Pair {
+  kind?: 'new' | 'farewell';
+  endedAt?: number;
   people: { name: string; avatar?: string }[];
   favor: number;
   createdAt?: number;
@@ -12,13 +14,23 @@ export default function Couple({ data: d }: { data: Pair }) {
     d.createdAt && d.createdAt >= 1e12 && d.createdAt <= Date.now() ? new Date(d.createdAt) : undefined;
   const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
   const days = start ? 1 + day(new Date()) - day(start) : 0;
+  const goodbye = d.kind === 'farewell';
   return (
     <CardPage
-      title="今日缘分"
+      title={goodbye ? '相伴纪念' : d.kind === 'new' ? '今日结缘' : '今日缘分'}
       banner
       scene="love"
-      meta={start ? '相遇于 ' + getTime(start, 'YYYY.MM.DD') : '两个人的心动记录'}
-      footer="今天也要好好相处呀"
+      meta={
+        goodbye
+          ? (start ? getTime(start, 'YYYY.MM.DD') + ' — ' : '结束于 ') +
+            getTime(new Date(d.endedAt), 'YYYY.MM.DD')
+          : start
+            ? '相遇于 ' + getTime(start, 'YYYY.MM.DD')
+            : '两个人的心动记录'
+      }
+      footer={
+        goodbye ? '这段缘分已落幕' : d.kind === 'new' ? '从今天起，一起写下新的故事' : '今天也要好好相处呀'
+      }
     >
       <div
         className="cc-panel cc-center cc-postcard"
@@ -46,7 +58,7 @@ export default function Couple({ data: d }: { data: Pair }) {
         <div style={{ margin: '22px 0', borderTop: '2px dashed var(--line)' }} />
         <div className="cc-row" style={{ justifyContent: 'space-evenly' }}>
           <div>
-            <div className="cc-caption">我们的亲密值</div>
+            <div className="cc-caption">{goodbye ? '最终亲密值' : '我们的亲密值'}</div>
             <div className="cc-big" style={{ margin: '8px 0 15px' }}>
               {Number(d.favor.toFixed(2))}
             </div>
@@ -101,31 +113,33 @@ export function Agreement({ data }: { data: { a: string; b: string; favor: strin
   );
 }
 
-export function Favor({ data }: { data: { change: string; favor: string; seconds: number } }) {
+export function Favor({
+  data,
+}: {
+  data: { change: string; favor: string; seconds: number; milestone: string; names: string };
+}) {
   return (
     <CardPage
       scene="love"
-      title="亲密互动"
+      title={data.milestone}
       meta={'本次冷却 ' + data.seconds + ' 秒'}
       footer="发送 /我对象呢 查看相伴天数"
     >
-      <div className="cc-panel cc-row" style={{ justifyContent: 'space-evenly' }}>
-        <div className="cc-center">
-          <div className="cc-caption">当前亲密值</div>
-          <div className="cc-big">{data.favor}</div>
+      <div className="cc-panel cc-center">
+        <b style={{ overflowWrap: 'anywhere' }}>{data.names}</b>
+        <div className="cc-row" style={{ marginTop: 20, justifyContent: 'space-evenly' }}>
+          <div className="cc-center">
+            <div className="cc-caption">当前亲密值</div>
+            <div className="cc-big">{data.favor}</div>
+          </div>
+          <svg width="54" height="54" viewBox="-40 -40 80 80">
+            <Heart />
+          </svg>
+          <div className="cc-center">
+            <div className="cc-caption">本次变化</div>
+            <div className="cc-big">{data.change}</div>
+          </div>
         </div>
-        <svg width="54" height="54" viewBox="-40 -40 80 80">
-          <Heart />
-        </svg>
-        <div className="cc-center">
-          <div className="cc-caption">本次变化</div>
-          <div className="cc-big">{data.change}</div>
-        </div>
-      </div>
-      <div className="cc-caption cc-center" style={{ marginTop: 14 }}>
-        亲亲 +0.2～0.5 · 羞羞 +0.4～0.7 · 买买 +0.6～0.9
-        <br />
-        做饭 减少 0～0.5 · 打你 清零
       </div>
     </CardPage>
   );

@@ -552,6 +552,31 @@ test('奶酪插件隔离回归', async (t) => {
         await assert.rejects(manage('meme', '检查'), /损坏/);
         assert.match(await manage('meme', '修复'), /成功/);
         assert.equal((await readFile(source)).equals(await readFile(file)), true);
+        if (process.env.CHEESE_RENDER_TEST === '1') {
+          const installedCard = await reply('/奶酪安装素材 识梗');
+          assert.match(installedCard.text, /无需重复安装/);
+          assert.doesNotMatch(installedCard.text, /已安装| v\d/);
+          const fetchBefore = globalThis.fetch;
+          try {
+            globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify(base.meme) });
+            const same = await reply('/奶酪更新素材 识梗');
+            assert.match(same.text, /无需更新/);
+            assert.doesNotMatch(same.text, / v\d|已是/);
+          } finally {
+            globalThis.fetch = fetchBefore;
+          }
+          await unlink(file);
+          const incomplete = await reply('/奶酪素材');
+          assert.ok(incomplete.commands.includes('/奶酪修复素材 识梗'));
+          assert.ok(!incomplete.commands.includes('/奶酪更新素材'));
+          await writeFile(join(dest, 'materials.json'), '{');
+          const broken = await reply('/奶酪素材');
+          assert.ok(
+            broken.commands.includes('/奶酪卸载素材 识梗') && broken.commands.includes('/奶酪修复素材 识梗')
+          );
+          assert.ok(!broken.commands.includes('/奶酪安装素材 识梗'));
+          assert.match(await manage('meme', '修复'), /成功/);
+        }
         const extra = join(dest, 'other.txt');
         await writeFile(extra, 'keep');
         await assert.rejects(manage('meme', '卸载'), /额外/);
@@ -609,6 +634,9 @@ test('奶酪插件隔离回归', async (t) => {
       }
     });
     await t.test('原图模式按钮绑定轮次，过期答题和结束不影响当前题，兼容数字抢答', async () => {
+      assert.equal(cfg.getConfig('meme').merge_img, true);
+      assert.equal(cfg.getConfig('meme').merge_result, false);
+      cfg.setConfig(false, ['merge_img'], 'meme');
       await call('set_meme_degree', { degree: '地狱' });
       const first = await reply('看图识梗');
       assert.ok(first.types.includes('Image'), first.types.join(','));
@@ -707,6 +735,18 @@ test('奶酪插件隔离回归', async (t) => {
         assert.equal(luck.getUser('alice').isTested, true);
         assert.doesNotMatch(result.messages.map((m) => m.text).join(''), /碎片余额|持有 \d+ 个/);
         assert.ok(result.messages.some((m) => m.commands.includes('/历史运势')));
+        await t.test('查看群友运势时只展示发起者可用的赠送操作', async () => {
+          await reply('/今日运势', { UserId: 'view-target' });
+          luck.saveUser({ ...luck.getUser('view-target'), blessNums: 1, curseNums: 0 });
+          luck.saveUser({ ...luck.ensureUser('viewer'), blessNums: 0, curseNums: 1 });
+          const viewed = await reply('/今日运势', {
+            UserId: 'viewer',
+            MessageMentions: [{ IsBot: false, UserId: 'view-target' }],
+          });
+          assert.ok(viewed.commands.includes('/诅咒') && !viewed.commands.includes('/祝福'));
+        });
+        const repeat = await reply('/今日运势');
+        assert.ok(repeat.types.includes('Image') && !repeat.types.includes('Text'));
         const render = Playwright.prototype.render;
         try {
           Playwright.prototype.render = async () => {
@@ -727,7 +767,10 @@ test('奶酪插件隔离回归', async (t) => {
             const changed = await reply('/逆天改命');
             assert.equal(luck.getUser('alice').debris, 5);
             assert.ok(changed.types.includes('Image'));
-            assert.match(changed.text, /改命成功！\n消耗 7 个碎片，补回 0 个。\n\/祝福@群友.*\n\/诅咒@群友/);
+            assert.match(
+              changed.text,
+              /改命成功！\n消耗 7 个碎片，补回 0 个。\n获得祝福和诅咒机会，各 1 次。/
+            );
             assert.doesNotMatch(changed.text, /碎片余额/);
             assert.doesNotMatch((await reply('/今日运势')).text, /改命成功|消耗 7/);
           } finally {
@@ -740,7 +783,11 @@ test('奶酪插件隔离回归', async (t) => {
         const originalStore = ns.getGlobalEventStore;
         const avatar = new URL('../public/cheese.png', import.meta.url).pathname;
         const members = { alice: { username: '爱丽丝', avatar }, bob: { username: '鲍勃', avatar } };
-        ns.getGlobalEventStore = () => ({ getGroup: () => ({ members }), getUsers: () => members });
+        ns.getGlobalEventStore = () => ({
+          getGroup: () => ({ members }),
+          getUsers: () => members,
+          findMember: (_platform, _botId, UserId) => members[UserId],
+        });
         try {
           for (let i = 0; i < 26; i++) {
             const id = 'rank-' + i;
@@ -774,7 +821,7 @@ test('奶酪插件隔离回归', async (t) => {
           assert.ok(materialHelp.commands.includes('/奶酪帮助'));
           assert.ok(materialHelp.commands.includes('/奶酪素材'));
           const statusCard = await reply(materialHelp.commands.find((c) => c === '/奶酪素材'));
-          assert.ok(statusCard.commands.includes('/奶酪卸载素材 运势'));
+          assert.ok(statusCard.commands.includes('/奶酪检查素材'));
           assert.ok(statusCard.commands.includes('/奶酪清理缓存'));
           const missingCard = await reply(materialHelp.commands.find((c) => c === '/奶酪缺失素材'));
           assert.ok(missingCard.commands.includes('/奶酪修复素材 识梗'));
@@ -805,11 +852,39 @@ test('奶酪插件隔离回归', async (t) => {
             assert.match(overflow.text, /超过页数/);
             assert.ok(overflow.commands.includes(title + '1'));
           }
+          await t.test('查询无正文，普通互动走文本，里程碑仅首次触发，告别卡不阻塞解除', async () => {
+            const id = 'pair-a',
+              partner = 'pair-b';
+            const ev = { UserId: id, UserName: '星空下的旅人' };
+            members[id] = { username: '星空下的旅人', avatar };
+            members[partner] = { username: '小雨', avatar };
+            const newPair = await reply('/强娶', {
+              ...ev,
+              MessageMentions: [{ IsBot: false, UserId: partner }],
+            });
+            assert.ok(newPair.types.includes('Image') && newPair.types.includes('Text'), newPair.text);
+            const pair = marriage.findMarriageByUser(id);
+            assert.ok(pair);
+            const query = await reply('/我对象呢', ev);
+            assert.ok(query.types.includes('Image') && !query.types.includes('Text'));
+            const interact = async (favor) => {
+              marriageStore.db.prepare('DELETE FROM marry_favor_cd WHERE user_id=?').run(id);
+              marriage.setFavor(pair.marriageId, favor);
+              return reply('/老婆亲亲', ev);
+            };
+            assert.ok((await interact(9.99)).types.includes('Image'));
+            assert.ok(!(await interact(9.99)).types.includes('Image'));
+            const goodbye = await reply('/确认离婚', ev);
+            assert.ok(goodbye.types.includes('Image') && goodbye.types.includes('Text'));
+            assert.ok(!marriage.findMarriageByUser(id));
+            delete members[id];
+            delete members[partner];
+          });
           const settings = await reply('/奶酪设置');
           const links = settings.commands.filter((c) => c.startsWith('/奶酪设置 '));
           assert.deepEqual(
             links,
-            ['主题1', '主题2', 'AI', '识梗', '流程图'].map((s) => '/奶酪设置 ' + s)
+            ['主题1', '主题2', '主题3', 'AI', '识梗', '流程图'].map((s) => '/奶酪设置 ' + s)
           );
           for (const link of links) {
             const detail = await reply(link);
@@ -865,9 +940,74 @@ test('奶酪插件隔离回归', async (t) => {
         } finally {
           ns.getGlobalEventStore = originalStore;
         }
+        await t.test('动画及亲密生图设置支持聊天和管理面板', async () => {
+          const { saveSettings } = await import('../lib/features/setting/service.js');
+          const fields = [
+            ['改命动画开启', 'luck_animation', false, true],
+            ['改命动画等待时间', 'luck_animation_seconds', 0, 3],
+            ['亲密里程碑生图', 'favor_milestones', false, true],
+          ];
+          for (const [name, key, value] of fields) {
+            const saved = await reply('/奶酪设置' + name + value);
+            assert.ok(saved.types.includes('Image') && saved.text.includes('设置已保存'), name);
+            assert.equal(cfg.getConfig('theme')[key], value);
+          }
+          assert.throws(
+            () => saveSettings({ key: 'theme', value: [{ prop: 'luck_animation_seconds', value: 61 }] }),
+            /60/
+          );
+          saveSettings({ key: 'theme', value: fields.map(([, prop, , value]) => ({ prop, value })) });
+          for (const [, key, , value] of fields) assert.equal(cfg.getConfig('theme')[key], value);
+        });
+        await t.test('默认帮助更新复用导航，自定义帮助跨组分页', async () => {
+          const old = cfg.getConfig('help');
+          const custom = old.custom;
+          const save = (data) => reply('/奶酪更改帮助配置+' + JSON.stringify(data));
+          const home = await save({ default: old.default });
+          assert.ok(home.types.includes('Image') && home.commands.includes('/奶酪帮助 识梗'));
+          const list = Array.from({ length: 17 }, (_, i) => ({ label: '/预览' + i, desc: '自定义说明' }));
+          try {
+            const first = await save({ custom: { ...custom, list: [{ title: '测试', list }] } });
+            assert.ok(first.commands.includes('/奶酪自定义帮助第2页'));
+            const middle = await reply('/奶酪自定义帮助第2页');
+            assert.ok(middle.types.includes('Image') && middle.commands.includes('/奶酪自定义帮助第1页'));
+            assert.ok(middle.commands.includes('/奶酪自定义帮助第3页'));
+            const last = await reply('/奶酪自定义帮助第3页');
+            assert.ok(
+              last.commands.includes('/奶酪自定义帮助第2页') &&
+                !last.commands.includes('/奶酪自定义帮助第4页')
+            );
+          } finally {
+            cfg.setYamlAll('help', { custom });
+          }
+        });
+        const saved = await reply('/奶酪设置识梗间隔10');
+        assert.ok(saved.types.includes('Image') && saved.text.includes('设置已保存'));
+        const helpUpdated = await reply(
+          '/奶酪更改帮助配置+' + JSON.stringify({ custom: cfg.getConfig('help').custom })
+        );
+        assert.ok(helpUpdated.types.includes('Image') && helpUpdated.text.includes('帮助配置已更新'));
         const originalFetch = globalThis.fetch;
         const logo = await readFile(new URL('../public/apps/geng/question/0.png', import.meta.url));
         const imageUrl = 'data:image/png;base64,' + logo.toString('base64');
+        await t.test('缺失素材按六项分页，首尾按钮和状态回退', async () => {
+          const { missing } = await import('../lib/infrastructure/materials/index.js');
+          const saved = [...missing];
+          missing.clear();
+          try {
+            assert.match((await reply('/奶酪缺失素材')).text, /暂无缺失/);
+            for (let i = 0; i < 13; i++) missing.add('识梗/素材目录/场景-' + i + '.png');
+            const first = await reply('/奶酪缺失素材');
+            assert.ok(first.types.includes('Image') && first.commands.includes('/奶酪缺失素材 第2页'));
+            const last = await reply('/奶酪缺失素材 第3页');
+            assert.ok(
+              last.commands.includes('/奶酪缺失素材 第2页') && !last.commands.includes('/奶酪缺失素材 第4页')
+            );
+          } finally {
+            missing.clear();
+            for (const key of saved) missing.add(key);
+          }
+        });
         const inspection = await reply('/奶酪检查素材');
         assert.ok(inspection.types.includes('Image') && inspection.commands.includes('/奶酪素材'));
         const settings = await reply('/奶酪查看帮助配置');
@@ -956,18 +1096,36 @@ test('奶酪插件隔离回归', async (t) => {
             const numbered = await reply(command);
             assert.ok(numbered.types.includes('Image'), command);
           }
+          await reply('/搜索图片第1页');
           const composed = await reply('合成头像0');
           assert.ok(composed.types.includes('Image'));
-          assert.ok(composed.commands.includes('/混合模式'));
+          assert.ok(composed.commands.some((c) => c.startsWith('/混合模式 @')));
+          const changed = await reply('/混合模式16');
+          const wrap = changed.commands.find((c) => c.startsWith('/混合模式1 @'));
+          assert.ok(changed.types.includes('Image') && wrap);
+          assert.match(changed.text, /已切换为亮度/);
+          assert.ok((await reply(wrap)).commands.some((c) => c.startsWith('/混合模式16 @')));
+          assert.ok((await reply('/合成头像1')).types.includes('Image'));
+          assert.match((await reply(wrap)).text, /素材已切换/);
+          const bound = (await reply('/混合模式')).commands.find((c) => c.startsWith('/混合模式2 @'));
+          await reply('/搜索图片星星');
+          await reply('/合成头像0');
+          assert.match((await reply(bound)).text, /素材已切换/);
         } finally {
           globalThis.fetch = originalFetch;
           cfg.setConfig(false, ['enabled'], 'composite_img');
         }
+        const timeout = await Pictures('memeQs', {
+          data: { url: avatar, timeout: true, answer: '【3】示例答案', level: '困难', points: 3, tip: '' },
+        });
+        assert.ok((await sharp(timeout).metadata()).width >= 500);
         cfg.setConfig(true, ['merge_img'], 'meme');
         assert.equal(cfg.getConfig('meme').merge_img, true);
         const merged = await reply('看图识梗');
         assert.ok(merged.types.includes('Image'));
-        assert.match(merged.text, /回复序号/);
+        assert.ok(!merged.types.includes('Text'));
+        assert.doesNotMatch(merged.text, /回复序号/);
+        cfg.setConfig(true, ['merge_result'], 'meme');
         assert.doesNotMatch(merged.text, /限时|选项/);
         assert.equal(merged.commands.filter((c) => c.startsWith('/奶酪答题')).length, 4);
         try {
@@ -1012,7 +1170,9 @@ test('奶酪插件隔离回归', async (t) => {
       await call('start_meme');
       await app.unmount('alemonjs-cheese');
       assert.equal(luck.db.open, false);
+      await writeFile(root + '/config/meme.yaml', 'timeout: 20\ninterval: 10\nmerge_img: true\n');
       await app.mount(plugin, {}, 'alemonjs-cheese');
+      assert.equal(cfg.getConfig('meme').merge_result, true);
       assert.equal(luck.getUser('old').debris, 42);
       assert.equal(meme.getPlayer('old-group', 'old').score, 51);
       assert.equal(marriage.findMarriageByUser('old').favor, 42.5);

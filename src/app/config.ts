@@ -135,6 +135,27 @@ class Cfg {
             value: cfgMap['theme']['quality'],
             component: 'number',
           },
+          {
+            prop: 'luck_animation',
+            title: '改命动画开启',
+            desc: '改命时播放已安装的运势动画',
+            value: cfgMap.theme.luck_animation ?? true,
+            component: 'switch',
+          },
+          {
+            prop: 'luck_animation_seconds',
+            title: '改命动画等待时间',
+            desc: '动画到结果的等待秒数（0 至 60）',
+            value: cfgMap.theme.luck_animation_seconds ?? 3,
+            component: 'number',
+          },
+          {
+            prop: 'favor_milestones',
+            title: '亲密里程碑生图',
+            desc: '首次互动及达到亲密值里程碑时发送纪念卡',
+            value: cfgMap.theme.favor_milestones ?? true,
+            component: 'switch',
+          },
         ],
       },
       {
@@ -201,6 +222,13 @@ class Cfg {
             title: '识梗合并渲染开启',
             desc: '后面加true或false，图文合成单图',
             value: cfgMap['meme']['merge_img'],
+            component: 'switch',
+          },
+          {
+            prop: 'merge_result',
+            title: '识梗结算生图',
+            desc: '答题后生成答案卡片',
+            value: cfgMap.meme.merge_result,
             component: 'switch',
           },
         ],
@@ -354,6 +382,11 @@ class Cfg {
         const userDoc = new yamlHandler(cfgFile);
         // 合并一层配置，不适用于层级较深的对象或数组
         Object.entries(defCfg).forEach(([key, value]) => {
+          // 旧配置的合并开关同时控制出题和结算。
+          if (file === 'meme.yaml' && key === 'merge_result' && !(key in cfg) && 'merge_img' in cfg) {
+            userDoc.set(key, cfg.merge_img);
+            return;
+          }
           // default 是"随版本更新覆盖"的字段，强制用默认值，不合并用户旧值
           if (key === 'default') {
             userDoc.set(key, value);

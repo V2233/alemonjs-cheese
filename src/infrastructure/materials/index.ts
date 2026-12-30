@@ -56,7 +56,8 @@ export function same(a: Manifest, b: Manifest) {
     )
   );
 }
-export function current(key: Key) {
+export function current(key: Key, refresh = false) {
+  if (refresh) loaded.delete(key);
   const dir = installed(key);
   if (!existsSync(dir) && existsSync(dir + '.previous')) {
     try {
@@ -118,13 +119,28 @@ export function available(key: Key) {
   return [...names];
 }
 export function status(key: Key) {
-  const m = current(key);
+  const m = current(key, true);
+  let damaged = !m && existsSync(installed(key));
+  if (m) {
+    try {
+      const files = new Set(
+        readdirSync(join(installed(key), 'files'), { withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => entry.name)
+      );
+      damaged = Object.keys(m.files).some(
+        (name) => !files.has(name) || missing.has(labels[key] + '/' + name)
+      );
+    } catch {
+      damaged = true;
+    }
+  }
   const count = available(key).length;
   const total = Object.keys(base[key].files).length;
-  const source = m
-    ? '已安装 v' + m.version
-    : existsSync(installed(key))
-      ? '需要修复'
+  const source = damaged
+    ? '需要修复'
+    : m
+      ? '已安装 v' + m.version
       : count === total
         ? '旧版完整'
         : count
@@ -132,6 +148,8 @@ export function status(key: Key) {
           : '未安装';
   return {
     title: labels[key],
+    damaged,
+    managed: !!m,
     source,
     count,
     total,
