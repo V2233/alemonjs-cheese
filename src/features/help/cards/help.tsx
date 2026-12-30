@@ -2,8 +2,7 @@ import { Hub } from './Hub';
 import { MaterialHelp } from '@src/features/materials/cards/help';
 import React from 'react';
 import { CardPage, Section } from '@src/shared/components/CardPage';
-import { pluginInfo } from '@src/package';
-import { join } from 'node:path';
+import logo from '../../../../public/cheese.png';
 interface Menu {
   title: string;
   desc: string;
@@ -20,7 +19,7 @@ interface Menu {
 export default function Help({ data: d }: { data: Menu; theme?: string }) {
   const scene = ({ 运势: 'sky', 识梗: 'quiz', 群友: 'love', 工具: 'tools' } as const)[d.category];
   const dedicated = d.materials && !d.list.length;
-  const builtin = d.logo_img === join(pluginInfo.PUBLIC_PATH, 'cheese.png');
+  const builtin = d.logo_img === logo;
   return (
     <CardPage
       banner={!!scene && scene !== 'tools'}

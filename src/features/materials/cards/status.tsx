@@ -6,7 +6,7 @@ import type { status } from '@src/infrastructure/materials/index';
 export default function MaterialCard({
   data,
 }: {
-  data: { packs: ReturnType<typeof status>[]; cache: string; missing: number; results?: string[] };
+  data: { packs: Awaited<ReturnType<typeof status>>[]; cache: string; missing: number; results?: string[] };
 }) {
   const installed = data.packs.reduce((n, p) => n + p.count, 0);
   return (

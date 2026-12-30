@@ -1,6 +1,6 @@
 import fetch from 'node-fetch';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { storage } from '@src/infrastructure/storage/files';
 import { URL } from 'url';
 
 /**
@@ -41,31 +41,11 @@ export function getTime(timeStamp = new Date(), format = 'YYYY/MM/DD hh:mm:ss') 
  * @param url
  * @returns
  */
-export function requestBuffer(url: string): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    try {
-      const parsedUrl = new URL(url);
-      if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') {
-        // 使用 fetch 获取远程资源
-        fetch(url)
-          .then((res) => {
-            if (!res.ok) {
-              throw new Error(`HTTP error! status: ${res.status}`);
-            }
-            return res.arrayBuffer();
-          })
-          .then((data) => resolve(Buffer.from(data)))
-          .catch((error) => reject(error));
-      } else {
-        // 使用 fs 读取本地文件
-        readFile(url)
-          .then((data) => resolve(data))
-          .catch((error) => reject(error));
-      }
-    } catch (error) {
-      reject(new Error(`Invalid URL or unsupported protocol: ${url}`));
-    }
-  });
+export async function requestBuffer(url: string): Promise<Buffer> {
+  if (!/^https?:/i.test(url)) return storage().store.readFile(url);
+  const response = await fetch(new URL(url));
+  if (!response.ok) throw Error('HTTP ' + response.status);
+  return Buffer.from(await response.arrayBuffer());
 }
 
 /**

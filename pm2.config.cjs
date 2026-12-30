@@ -1,16 +1,8 @@
-const fs = require('fs')
-const yaml = require('yaml')
+const { getConfig } = require('alemonjs/common');
 
-// Read and parse the YAML configuration file
-const data = fs.readFileSync('./alemon.config.yaml', 'utf8')
-const config = yaml.parse(data)
-
-// Extracting PM2 configuration
-const pm2 = config?.pm2 ?? {}
-
-/**
- * @type {{ apps: import("pm2").StartOptions[] }}
- */
-module.exports = {
-  ...pm2
+const config = getConfig();
+try {
+  module.exports = { ...config.value.pm2 };
+} finally {
+  config.dispose();
 }

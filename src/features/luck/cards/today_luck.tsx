@@ -1,6 +1,5 @@
 import React from 'react';
-import { join } from 'node:path';
-import { pluginInfo } from '@src/package';
+import { charms } from '../charms';
 import { getTime } from '@src/shared/utils/index';
 import { CardPage, Avatar, Section } from '@src/shared/components/CardPage';
 interface Sign {
@@ -65,7 +64,7 @@ export default function TodayLuck({ data: d }: { data: Fortune; theme?: string }
                 background: 'var(--tint)',
                 borderRadius: 20,
               }}
-              src={join(pluginInfo.PUBLIC_PATH, 'apps/luck/luckySignName', charm + '.png')}
+              src={charms[charm]}
             />
             <div className="cc-text">
               <b className="cc-accent">幸运物 · {charm}</b>

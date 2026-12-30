@@ -1,9 +1,12 @@
-import { pluginInfo } from '@src/package';
-import { join } from 'node:path';
-import { existsSync, writeFileSync } from 'node:fs';
-const maskDataPath = join(pluginInfo.DATA_PATH, 'maskDB.json');
-if (!existsSync(maskDataPath)) writeFileSync(maskDataPath, JSON.stringify([]), 'utf-8');
+import { initialText, writeAtomic } from '@src/infrastructure/storage/files';
 
+const path = 'maskDB.json';
+export async function initPngList() {
+  const { text, fresh } = await initialText(path, '[]');
+  if (fresh) await writeAtomic(path, text, { expected: null });
+}
+let pending = Promise.resolve();
+export const finishPngWrites = () => pending;
 /**
  * 获取png列表
  */
@@ -30,6 +33,7 @@ export const reqPngList = async (keyword = '星星', pageNo = 0, pageSize = 10) 
   });
 
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(10000),
     method: 'POST',
     headers: headers,
     body: params.toString(),
@@ -42,7 +46,9 @@ export const reqPngList = async (keyword = '星星', pageNo = 0, pageSize = 10) 
 
 // 保留旧版索引文件格式。文件没有用户归属，不能用于会话查询。
 export function savePngList(list: readonly unknown[]) {
-  writeFileSync(maskDataPath, JSON.stringify(list), 'utf8');
+  const task = pending.then(() => writeAtomic(path, JSON.stringify(list)));
+  pending = task.catch(() => {});
+  return task;
 }
 
 export async function cacheMask(buffer: Buffer) {

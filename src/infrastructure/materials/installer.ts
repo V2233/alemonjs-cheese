@@ -1,16 +1,20 @@
-import fs, { existsSync, renameSync } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { storage, writeAtomic } from '@src/infrastructure/storage/files';
 import Cfg from '@src/app/config';
 import {
+  activeDir,
   base,
   current,
   installed,
   invalidate,
   labels,
-  legacy,
+  localFile,
   missing,
+  oldRoot,
+  original,
+  originals,
   parseManifest,
+  reader,
   root,
   same,
   verifyBytes,
@@ -21,42 +25,55 @@ const repo = 'https://github.com/V2233/alemonjs-cheese.git';
 const pending = new Map<Key, Promise<string>>();
 type Action = '安装' | '更新' | '修复' | '检查' | '卸载';
 export const busy = (key: Key) => pending.has(key);
-const bundle = (key: Key) => join(root, 'bundles', key);
-async function localFile(path: string, limit: number) {
-  const meta = await lstat(path);
-  if (!meta.isFile() || meta.size > limit) throw Error('素材文件异常');
-  return readFile(path);
+
+async function bundle(key: Key) {
+  const preferred = join(root, 'bundles', key);
+  const fallback = join(oldRoot, 'bundles', key);
+  for (const dir of new Set([preferred, fallback])) {
+    const { io, path } = reader(dir);
+    if (await io.exists(path)) return dir;
+  }
 }
 async function check(key: Key) {
-  const active = existsSync(installed(key));
-  const pack = active
-    ? parseManifest(key, (await localFile(join(installed(key), 'materials.json'), 160000)).toString())
-    : base[key];
-  const dir = active ? join(installed(key), 'files') : legacy(key);
-  // 精简安装只检查内置题目和实际存在的旧版文件，不把未选装的资源算作损坏。
-  const names = Object.keys(pack.files).filter(
-    (name) => active || (key === 'meme' && Number(name.split('.')[0]) < 24) || existsSync(join(dir, name))
-  );
+  const dir = await activeDir(key);
+  const pack = dir ? await current(key, dir) : undefined;
+  const names = pack
+    ? Object.keys(pack.manifest.files)
+    : [
+        ...new Set([
+          ...(key === 'meme' ? Array.from({ length: 24 }, (_, i) => i + '.png') : []),
+          ...(await originals(key)),
+        ]),
+      ];
   if (!names.length) return labels[key] + '未选装';
   let bad = 0;
   for (const name of names) {
-    const id = labels[key] + '/' + name;
+    const tag = labels[key] + '/' + name;
     try {
-      verifyBytes(key, name, await localFile(join(dir, name), pack.files[name].size), pack);
-      missing.delete(id);
+      if (pack)
+        verifyBytes(
+          key,
+          name,
+          await localFile(join(pack.folder, name), pack.manifest.files[name].size),
+          pack.manifest
+        );
+      else await original(key, name);
+      missing.delete(tag);
     } catch {
       bad++;
-      missing.add(id);
+      missing.add(tag);
     }
   }
   if (bad) throw Error('缺失或损坏 ' + bad + ' 张');
   return labels[key] + '校验通过，共 ' + names.length + ' 张';
 }
-async function source(key: Key, url: string, tmp: string) {
-  if (!url) return (name: string, limit: number) => localFile(join(bundle(key), name), limit);
+async function source(key: Key, url: string, offline?: string) {
+  if (!url && offline) return (name: string, limit: number) => localFile(join(offline, name), limit);
   const git = await import('isomorphic-git');
   const { default: http } = await import('isomorphic-git/http/node');
-  const dir = join(tmp, 'repo');
+  const { memfs } = await import('memfs');
+  const { fs } = memfs();
+  const dir = '/repo';
   const options = { dir, fs, cache: {} };
   const signal = AbortSignal.timeout(120000);
   await git.clone({
@@ -88,38 +105,57 @@ async function trust(key: Key, m: Manifest, url: string, old?: Manifest) {
   );
   if (!response.ok || !same(m, parseManifest(key, await response.text()))) throw Error('无法验证镜像版本');
 }
-// 删除范围限定到本服务创建的受管包，拒绝处理用户额外存放的内容。
-async function managed(key: Key, path: string) {
-  if (!(await lstat(path)).isDirectory() || (await readFile(join(path, '.cheese'), 'utf8')) !== key)
+
+const slots = ['files', 'alternate'] as const;
+// 拒绝处理用户额外存放的内容。未安装时只允许上次清理留下的空目录。
+async function managed(key: Key, dir: string) {
+  const { io, path } = reader(dir);
+  const names = await io.readdir(path);
+  if (!names.includes('.cheese') || (await localFile(join(dir, '.cheese'), 64)).toString() !== key)
     throw Error('非受管目录');
-  if ((await readdir(path)).some((n) => !['.cheese', 'materials.json', 'files'].includes(n)))
-    throw Error('目录含额外文件');
-  for (const n of ['.cheese', 'materials.json']) {
-    const item = join(path, n);
-    if (existsSync(item) && !(await lstat(item)).isFile()) throw Error('素材目录含额外文件');
-  }
-  const folder = join(path, 'files');
-  if (existsSync(folder)) {
-    if (!(await lstat(folder)).isDirectory()) throw Error('目录异常');
-    for (const file of await readdir(folder, { withFileTypes: true }))
-      if (!file.isFile() || !Object.hasOwn(base[key].files, file.name)) throw Error('素材目录含额外文件');
+  if (names.some((n) => !['.cheese', 'materials.json', ...slots].includes(n))) throw Error('目录含额外文件');
+  if (names.includes('materials.json') && !(await io.stat(path + '/materials.json')).isFile())
+    throw Error('素材目录含额外文件');
+  for (const slot of slots) {
+    if (!names.includes(slot)) continue;
+    const folder = path + '/' + slot;
+    for (const file of await io.readdir(folder)) {
+      if (!Object.hasOwn(base[key].files, file) || !(await io.stat(folder + '/' + file)).isFile())
+        throw Error('素材目录含额外文件');
+    }
   }
 }
+
 export async function canUninstall(key: Key) {
   try {
-    await managed(key, installed(key));
+    const dir = await activeDir(key);
+    if (!dir) return false;
+    await managed(key, dir);
     return true;
   } catch {
     return false;
   }
 }
+async function emptySlot(key: Key, slot: string) {
+  const { store } = storage();
+  const folder = 'materials/' + key + '/' + slot;
+  if (!(await store.exists(folder))) return;
+  for (const name of await store.readdir(folder)) {
+    if (!Object.hasOwn(base[key].files, name)) throw Error('素材目录含额外文件');
+    await store.unlink(folder + '/' + name);
+  }
+}
 async function run(key: Key, action: Action) {
   const label = labels[key];
+  const dir = await activeDir(key);
   const dest = installed(key);
-  const old = current(key, true);
+  const prev = dir ? await current(key, dir).catch(() => undefined) : undefined;
+  const old = prev?.manifest;
+  const { store } = storage();
+  const path = 'materials/' + key;
   if (action === '检查') return check(key);
   if (action === '安装' && old) return label + '已安装，可检查或更新';
-  if (action === '更新' && !existsSync(dest)) return label + '未安装，跳过更新';
+  if (action === '更新' && !dir) return label + '未安装，跳过更新';
   if (action === '更新' && old) {
     // 先查清单，未变时无需再拉取整个分支。Raw 不可用时继续走 Git 镜像。
     try {
@@ -140,69 +176,89 @@ async function run(key: Key, action: Action) {
       /* 校验失败才重装 */
     }
   }
-  if (existsSync(dest)) await managed(key, dest);
+
+  if (dir) await managed(key, dir);
   if (action === '卸载') {
-    if (!existsSync(dest)) return label + '无可卸载的受管包';
-    const trash = await mkdtemp(join(root, '.remove-'));
-    renameSync(dest, join(trash, 'pack'));
+    if (!dir) return label + '无可卸载的受管包';
+    await writeAtomic(path + '.retired', key);
+    if (dir === dest) {
+      // 先撤下清单。撤下失败时，当前版本所需文件仍然完整。
+      if (await store.exists(path + '/materials.json')) await store.unlink(path + '/materials.json');
+      for (const slot of slots) await emptySlot(key, slot);
+      await store.unlink(path + '/.cheese');
+    }
     invalidate(key);
-    await rm(trash, { recursive: true, force: true });
     return label + '已卸载，保留内置及旧版素材';
   }
-  await mkdir(root, { recursive: true });
-  const backup = dest + '.previous';
-  if (existsSync(backup)) {
-    if (!existsSync(dest)) throw Error('素材备份恢复失败');
-    await managed(key, backup);
-    await rm(backup, { recursive: true });
-  }
+  // 清单损坏时无法判断哪个目录是上一个有效版本，优先选择空目录。
+  let slot = dir === dest && prev?.slot === 'files' ? 'alternate' : 'files';
+  if (
+    dir === dest &&
+    !prev &&
+    (await store.exists(path + '/files')) &&
+    (await store.readdir(path + '/files')).length
+  )
+    slot = 'alternate';
+  const offline = await bundle(key);
   const mirrors = Cfg.getConfig('materials')?.mirrors;
   const urls = (Array.isArray(mirrors) ? mirrors : [])
     .filter((v) => typeof v === 'string' && v.startsWith('https://'))
     .map((v) => v.replace('{url}', repo));
   urls.push(repo);
-  if (existsSync(bundle(key))) {
+  if (offline) {
     if (action === '更新') urls.push('');
     else urls.unshift('');
   }
   const errors: string[] = [];
   for (const url of new Set(urls)) {
-    const tmp = await mkdtemp(join(root, '.install-'));
+    const folder = path + '/' + slot;
+    const written: string[] = [];
+    let marked = false;
     try {
-      const read = await source(key, url, tmp);
+      const read = await source(key, url, offline);
       const manifest = await read('materials.json', 160000);
       const pack = parseManifest(key, manifest.toString());
       await trust(key, pack, url, old);
       if (old && same(old, pack) && action === '更新') return label + '已是 v' + old.version;
-      const ready = join(tmp, 'ready');
-      await mkdir(join(ready, 'files'), { recursive: true });
+
+      await store.mkdir(folder);
+      if (dir !== dest) {
+        if (await store.exists(path + '/.cheese')) {
+          // 旧包仍在使用。仅接管中断后留下、且通过归属和内容检查的目录。
+          await managed(key, dest);
+          if (await store.exists(path + '/materials.json')) throw Error('素材包已变更，请重试');
+        } else {
+          for (const entry of await store.readdir(path)) {
+            if (!slots.some((s) => s === entry) || (await store.readdir(path + '/' + entry)).length)
+              throw Error('非受管目录');
+          }
+          await writeAtomic(path + '/.cheese', key, { expected: null, tempPrefix: path });
+          marked = true;
+        }
+      }
+      await emptySlot(key, slot);
+      // 先写非活动目录，再原子发布清单。下载或校验失败不影响当前版本。
       for (const [name, entry] of Object.entries(pack.files)) {
-        const path = 'files/' + name;
-        const data = await read(path, entry.size);
+        const data = await read('files/' + name, entry.size);
         verifyBytes(key, name, data, pack);
-        await writeFile(join(ready, path), data);
+        const file = folder + '/' + name;
+        written.push(file);
+        await store.writeFile(file, data);
       }
-      await writeFile(join(ready, 'materials.json'), manifest);
-      await writeFile(join(ready, '.cheese'), key);
-      if (existsSync(dest)) renameSync(dest, backup);
-      try {
-        renameSync(ready, dest);
-      } catch (error) {
-        if (existsSync(backup)) renameSync(backup, dest);
-        throw error;
-      }
+      await writeAtomic(path + '/materials.json', JSON.stringify({ ...pack, slot }), { tempPrefix: path });
       invalidate(key);
-      if (existsSync(backup)) await rm(backup, { recursive: true }).catch(() => {});
+      if (dir === dest) await emptySlot(key, slot === 'files' ? 'alternate' : 'files').catch(() => {});
       return label + action + '成功 v' + pack.version + ' · ' + Object.keys(pack.files).length + ' 张';
     } catch (error) {
+      for (const file of written) await store.unlink(file).catch(() => {});
+      if (marked && !(await store.readdir(folder)).length)
+        await store.unlink(path + '/.cheese').catch(() => {});
       const reason = error instanceof Error ? error.message : '';
       errors.push(
         (url ? (url === repo ? 'GitHub' : '镜像') : '离线包') +
           ' ' +
           (/^[\u4e00-\u9fa5]/.test(reason) ? reason.slice(0, 45) : '下载或读取失败')
       );
-    } finally {
-      await rm(tmp, { recursive: true, force: true });
     }
   }
   throw Error(errors.join('，'));
@@ -212,4 +268,8 @@ export function manage(key: Key, action: Action) {
   const task = run(key, action).finally(() => pending.delete(key));
   pending.set(key, task);
   return task;
+}
+
+export async function finishInstalls() {
+  await Promise.allSettled([...pending.values()]);
 }

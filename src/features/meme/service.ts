@@ -1,14 +1,12 @@
-import { available, resolveMaterial } from '@src/infrastructure/materials/index';
+import { catalogue, resolveMaterial } from '@src/infrastructure/materials/index';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import questions from '../../../public/apps/geng/geng.json' with { type: 'json' };
+import { relative, sep } from 'node:path';
 import { pluginInfo } from '@src/package';
 import type { IGengItem } from './types';
 import { db, getPlayer, savePlayer, ensureGroup, getGroup, saveGroup, updateGroupField } from './store';
 import Cfg from '@src/app/config';
-export const gengList: IGengItem[] =
-  JSON.parse(readFileSync(join(pluginInfo.PUBLIC_PATH, 'apps', 'geng', 'geng.json'), 'utf8')) || [];
-
+export const gengList: IGengItem[] = questions;
 // 超时计时器（题目发出后 cd 秒内无人抢答则超时）
 const timeoutCache: { [key: string]: NodeJS.Timeout } = Object.create(null);
 // 冷却计时器（抢答后 interval 秒发下一题）
@@ -60,7 +58,14 @@ function getRandomElements<T>(array: Array<T>, num: number): Array<T> {
   return shuffledArray.slice(0, num);
 }
 
+const opening = new Map<string, symbol>();
+export const isOpening = (id: string) => opening.has(id);
 export function clearTimers(id: string) {
+  opening.delete(id);
+  clearRound(id);
+}
+
+function clearRound(id: string) {
   clearTimeout(timeoutCache[id]);
   clearTimeout(intervalCache[id]);
   delete timeoutCache[id];
@@ -70,6 +75,7 @@ export function clearTimers(id: string) {
   rounds.delete(id);
 }
 export function disposeGames() {
+  opening.clear();
   for (const id of new Set([...degreesAtStart.keys(), ...Object.keys(intervalCache)])) clearTimers(id);
 }
 function groupFor(id: string) {
@@ -81,18 +87,32 @@ export function setDifficulty(id: string, level: string) {
   groupFor(id);
   updateGroupField(id, 'degree', degrees[level]);
 }
-export function startQuestion(id: string, onTimeout?: (degree: number) => void) {
-  const group = groupFor(id);
-  const names = shuffle(available('meme'));
-  let QsPic: string | undefined;
-  let index = -1;
-  for (const name of names) {
-    index = Number(name.slice(0, -4));
-    if (!gengList[index]) continue;
-    QsPic = resolveMaterial('meme', name);
-    if (QsPic) break;
+export async function startQuestion(id: string, onTimeout?: (degree: number) => void) {
+  const token = Symbol();
+  opening.set(id, token);
+  try {
+    const source = await catalogue('meme');
+    if (opening.get(id) !== token) throw Error('题目已更新');
+    for (const name of shuffle(source.names)) {
+      const index = Number(name.slice(0, -4));
+      if (!gengList[index]) continue;
+      const picture = await resolveMaterial('meme', name, source);
+      if (opening.get(id) !== token) throw Error('题目已更新');
+      if (picture) return openRound(id, index, picture, onTimeout);
+    }
+    throw Error('暂无可用题图，请机器人主人发送「/奶酪修复素材 识梗」。');
+  } finally {
+    if (opening.get(id) === token) opening.delete(id);
   }
-  if (!QsPic) throw new Error('暂无可用题图，请机器人主人发送「/奶酪修复素材 识梗」。');
+}
+
+function openRound(
+  id: string,
+  index: number,
+  picture: { path: string; bytes: Buffer },
+  onTimeout?: (degree: number) => void
+) {
+  const group = groupFor(id);
   const correct = gengList[index];
   const options = getRandomElements(
     gengList.filter((item) => item.title !== correct.title),
@@ -107,14 +127,17 @@ export function startQuestion(id: string, onTimeout?: (degree: number) => void) 
   degreesAtStart.set(id, group.degree);
   questionTs[id] = Date.now();
   timeoutCache[id] = setTimeout(() => {
-    clearTimers(id);
+    if (currentRound(id) !== round) return;
+    clearRound(id);
     if (getGroup(id)?.status !== 'questioning') return;
     updateGroupField(id, 'status', 'idle');
     onTimeout?.(group.degree);
   }, group.cd * 1000);
   timeoutCache[id].unref();
-  const imageUrl = relative(pluginInfo.PUBLIC_PATH, QsPic).split(sep).join('/');
-  return { round, group: next, mixedAns, imageUrl, QsPic };
+  const imageUrl = relative(pluginInfo.PUBLIC_PATH, picture.path).split(sep).join('/');
+  const mime = picture.bytes[0] === 255 ? 'jpeg' : 'png';
+  const QsPic = 'data:image/' + mime + ';base64,' + picture.bytes.toString('base64');
+  return { round, group: next, mixedAns, imageUrl, QsPic, bytes: picture.bytes };
 }
 
 export const questionPoints = (degree: number) => ({ 4: 1, 6: 2, 8: 3, 12: 4 })[degree] ?? 2;

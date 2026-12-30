@@ -1,12 +1,10 @@
 import { useErrorContext } from '@src/infrastructure/platform/error';
 import { sendCard } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
-import { pluginInfo } from '@src/package';
+import example from 'cheese:public/apps/md/test.md';
 import Cfg from '@src/app/config';
 import { toMarkdown, toMermaid } from '@src/features/markdown/service';
 import { useEvent } from 'alemonjs';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 
 export default async () => {
   const [event, next] = useEvent({
@@ -26,8 +24,7 @@ export default async () => {
       image: async () => {
         const avatar = event.current.UserAvatar || '';
         if (markdown) {
-          const text =
-            content || readFileSync(join(pluginInfo.PUBLIC_PATH, 'apps', 'md', 'test.md'), 'utf-8');
+          const text = content || example;
           return Pictures('markdown', { data: { html: await toMarkdown(text), avatar } });
         }
         const text =

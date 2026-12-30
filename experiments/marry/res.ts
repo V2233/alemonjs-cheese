@@ -11,17 +11,13 @@ import { Pictures } from '@src/infrastructure/render/index';
 import { useEventStore } from '@src/infrastructure/state/index';
 import { requestBuffer } from '@src/shared/utils/index';
 import { FormatMarkDown, ResultCode, useMention } from 'alemonjs';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { join } from 'path';
-
-import { pluginInfo } from '@src/package';
+import {initialText,writeAtomic} from '@src/infrastructure/storage/files';
 import type { IMarriage, IMarriageDisplay } from '@src/features/marry/plans/types';
 
-const marryDataPath = join(pluginInfo.DATA_PATH, 'marryDB.json');
-if (!existsSync(marryDataPath))
-  writeFileSync(marryDataPath, JSON.stringify({ marriages: [] }), 'utf-8');
-
-let marryDB = JSON.parse(readFileSync(marryDataPath, 'utf8'));
+const marryDataPath = 'marryDB.json';
+const {text,fresh}=await initialText(marryDataPath,'{"marriages":[]}');
+const marryDB=JSON.parse(text);
+if(fresh)await writeAtomic(marryDataPath,text);
 let marriages = (marryDB.marriages || marryDB.ren) as IMarriage[];
 
 marriages.forEach(marriage => {
@@ -656,7 +652,7 @@ export default OnResponse(async (event, next) => {
       }
     }
 
-    writeFileSync(marryDataPath, JSON.stringify({ marriages }), 'utf-8');
+    await writeAtomic(marryDataPath,JSON.stringify({...marryDB,marriages}));
   });
 }, 'message.create');
 

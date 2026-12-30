@@ -63,7 +63,7 @@ export default async () => {
     if (!field)
       return sendAtText('未找到设置项，请查看设置目录。', { buttons: [[['设置目录', '/奶酪设置']]] });
     const raw = txt.slice(field.title.length);
-    if (raw) Cfg.setConfig(updateSetting(field.group, field.prop, raw), [field.prop], field.group);
+    if (raw) await Cfg.setConfig(updateSetting(field.group, field.prop, raw), [field.prop], field.group);
 
     await sleep(500);
 

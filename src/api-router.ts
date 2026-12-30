@@ -8,9 +8,9 @@ router.use(bodyParser());
 router.get('/config', (ctx) => {
   ctx.body = { data: Cfg.description };
 });
-router.post('/config/set', (ctx) => {
+router.post('/config/set', async (ctx) => {
   try {
-    saveSettings(ctx.request.body as Parameters<typeof saveSettings>[0]);
+    await saveSettings(ctx.request.body as Parameters<typeof saveSettings>[0]);
   } catch {
     ctx.throw(400, '配置项或数据格式错误');
   }

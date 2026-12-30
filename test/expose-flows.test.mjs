@@ -12,8 +12,10 @@ test('奶酪插件隔离回归', async (t) => {
   process.env.ALEMONJS_RUNTIME_STORE_DRIVER = 'file';
   await writeFile('package.json', '{"name":"cheese-test","version":"1.0.0"}');
   const root = '.data/alemonjs-cheese';
+  const files = 'custom-files/alemonjs-cheese';
   await mkdir(root + '/config', { recursive: true });
   await writeFile(root + '/config/theme.yaml', 'model: dark\nlegacyOption: keep\n');
+  await writeFile(root + '/maskDB.json', '[{"legacy":true}]');
   for (const name of ['luck', 'meme', 'marry']) {
     const folder = root + '/' + name + '-data';
     await mkdir(folder, { recursive: true });
@@ -24,7 +26,10 @@ test('奶酪插件隔离回归', async (t) => {
   const { Expose, getConfig, ResultCode } = await import('alemonjs');
   const { createTestApp } = await import('alemonjs/testing');
   const app = createTestApp({
+    // 真实出图包含浏览器冷启动和插件重挂后的首张题卡。
+    timeoutMs: process.env.CHEESE_RENDER_TEST === '1' ? 20000 : 5000,
     config: {
+      db: { filesDir: 'custom-files' },
       processor: { repeated_user_time: 0 },
       master_id: ['alice'],
       'alemonjs-cheese': { expose: { enabled: true, allowed_callers: ['test-caller'] } },
@@ -60,6 +65,142 @@ test('奶酪插件隔离回归', async (t) => {
       assert.equal(value.ok, true, JSON.stringify(value));
       return value.data;
     }
+    await t.test('FileStore 按宿主目录导入旧配置和索引，保留原件并串行保存修改', async () => {
+      assert.equal(await readFile(files + '/maskDB.json', 'utf8'), '[{"legacy":true}]');
+      await Promise.all([cfg.setConfig('a', ['legacyA'], 'theme'), cfg.setConfig('b', ['legacyB'], 'theme')]);
+      const text = await readFile(files + '/config/theme.yaml', 'utf8');
+      assert.match(text, /legacyA: a/);
+      assert.match(text, /legacyB: b/);
+      assert.equal(await readFile(root + '/config/theme.yaml', 'utf8'), 'model: dark\nlegacyOption: keep\n');
+    });
+    await t.test('文件监听跟随 FileStore 目录，手工修改后保留注释', async () => {
+      const path = files + '/config/theme.yaml';
+      const text = await readFile(path, 'utf8');
+      await writeFile(path, '# 保留注释\n' + text + 'manualEdit: on-disk\n');
+      for (let i = 0; i < 100 && cfg.getConfig('theme').manualEdit !== 'on-disk'; i++)
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      assert.equal(cfg.getConfig('theme').manualEdit, 'on-disk');
+      await cfg.setConfig('after', ['manualEdit'], 'theme');
+      assert.match(await readFile(path, 'utf8'), /# 保留注释/);
+    });
+    await t.test('异步保存时保留外部修改，失败不污染缓存或阻塞后续保存', async (t) => {
+      const { storage } = await import('../lib/infrastructure/storage/files.js');
+      const { readdir } = await import('node:fs/promises');
+      const store = storage().store;
+      const path = files + '/config/theme.yaml';
+      const before = await readFile(path, 'utf8');
+      const write = store.writeFile.bind(store);
+      t.mock.method(
+        store,
+        'writeFile',
+        async (target, data) => {
+          await write(target, data);
+          if (target.startsWith('config/theme.yaml.')) await writeFile(path, before + 'external: keep\n');
+        },
+        { times: 1 }
+      );
+      await assert.rejects(cfg.setConfig('lost', ['manualEdit'], 'theme'), /已被修改/);
+      assert.equal(cfg.getConfig('theme').manualEdit, 'after');
+      t.mock.method(
+        store,
+        'rename',
+        async () => {
+          throw Error('模拟写入失败');
+        },
+        { times: 1 }
+      );
+      await assert.rejects(cfg.setConfig('lost', ['manualEdit'], 'theme'), /模拟写入失败/);
+      assert.equal(cfg.getConfig('theme').manualEdit, 'after');
+      assert.equal(await readFile(path, 'utf8'), before + 'external: keep\n');
+      assert.ok(!(await readdir(files + '/config')).some((name) => name.endsWith('.tmp')));
+      await cfg.setConfig('recovered', ['manualEdit'], 'theme');
+      assert.equal(cfg.getConfig('theme').external, 'keep');
+      assert.equal(cfg.getConfig('theme').manualEdit, 'recovered');
+    });
+    await t.test('热更新和保存沿用旧版开关映射并补齐省略字段', async () => {
+      const path = files + '/config/meme.yaml';
+      const saved = cfg.getConfig('meme');
+      try {
+        await writeFile(path, 'merge_img: true\npartial: true\n');
+        for (let i = 0; i < 100 && !cfg.getConfig('meme').partial; i++)
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        assert.equal(cfg.getConfig('meme').partial, true);
+        assert.equal(cfg.getConfig('meme').merge_result, true);
+        assert.equal(cfg.getConfig('meme').timeout, 20);
+        await cfg.setConfig(false, ['merge_img'], 'meme');
+        assert.equal(cfg.getConfig('meme').merge_result, true);
+        assert.equal(cfg.getConfig('meme').interval, 10);
+      } finally {
+        await writeFile(path, '{}\n');
+        await cfg.setYamlAll('meme', saved);
+      }
+    });
+    await t.test('自定义帮助图能读取原路径，新版同名文件优先', async () => {
+      const { storage, helpLogo } = await import('../lib/infrastructure/storage/files.js');
+      await writeFile(root + '/logo.png', 'legacy');
+      assert.equal(await helpLogo('./logo.png'), join(process.cwd(), root, 'logo.png'));
+      await storage().store.writeFile('logo.png', 'current');
+      assert.equal(await helpLogo('logo.png'), join(process.cwd(), files, 'logo.png'));
+      assert.equal(await readFile(root + '/logo.png', 'utf8'), 'legacy');
+      await assert.rejects(helpLogo('../logo.png'));
+    });
+    await t.test('FileStore 读写、旧缓存兼容、下载去重及清理边界', async (t) => {
+      const { createFileStore } = await import('@alemonjs/db');
+      const { hash } = await import('../lib/infrastructure/materials/index.js');
+      const { downloadImage, cacheSize, trimCache } =
+        await import('../lib/infrastructure/materials/cache.js');
+      const store = app.run(() => createFileStore('alemonjs-cheese'));
+      const old = root + '/cache/images';
+      await mkdir(old, { recursive: true });
+      const url = 'https://example.invalid/cheese.png';
+      const name = hash(url) + '.img';
+      await writeFile(old + '/' + name, 'old');
+      await writeFile(old + '/keep.txt', 'keep');
+      const { symlink } = await import('node:fs/promises');
+      await symlink('keep.txt', old + '/' + hash('link') + '.img');
+      let downloads = 0;
+      const pending = Promise.withResolvers();
+      const started = Promise.withResolvers();
+      t.mock.method(globalThis, 'fetch', async (input) => {
+        downloads++;
+        if (input.endsWith('slow')) {
+          started.resolve();
+          await pending.promise;
+        }
+        return new Response('fresh', { headers: { 'content-type': 'image/png' } });
+      });
+      assert.equal((await downloadImage(url)).toString(), 'old');
+      assert.equal(downloads, 0);
+      const then = new Date(Date.now() - 90000000);
+      const { utimes } = await import('node:fs/promises');
+      await utimes(old + '/' + name, then, then);
+      await Promise.all([downloadImage(url), downloadImage(url)]);
+      assert.equal(await store.readFile('cache/remote/' + name, 'utf8'), 'fresh');
+      assert.equal((await downloadImage(url)).toString(), 'fresh');
+      assert.equal(downloads, 1);
+      assert.equal(await cacheSize(), 5);
+      const { truncate } = await import('node:fs/promises');
+      for (let i = 0; i < 8; i++) {
+        const path = old + '/' + hash('old' + i) + '.img';
+        await writeFile(path, '');
+        await truncate(path, 8 * 1024 * 1024);
+        const time = new Date(Date.now() - 60000 - i * 1000);
+        await utimes(path, time, time);
+      }
+      await trimCache();
+      assert.equal(await cacheSize(), 7 * 8 * 1024 * 1024 + 5);
+      assert.equal(await store.exists('cache/remote/' + name), true);
+      await assert.rejects(readFile(old + '/' + hash('old7') + '.img'), { code: 'ENOENT' });
+      await store.writeFile('cache/remote/keep.txt', 'keep');
+      const slow = downloadImage(url + 'slow');
+      await started.promise;
+      await trimCache(true);
+      pending.resolve();
+      await slow;
+      assert.equal(await cacheSize(), 0);
+      assert.equal(await readFile(old + '/keep.txt', 'utf8'), 'keep');
+      assert.equal(await store.readFile('cache/remote/keep.txt', 'utf8'), 'keep');
+    });
     await t.test('旧版三库与 YAML 升级后仍可读写', () => {
       assert.equal(cfg.getConfig('theme').model, 'dark');
       assert.equal(cfg.getConfig('theme').legacyOption, 'keep');
@@ -161,13 +302,14 @@ test('奶酪插件隔离回归', async (t) => {
       t.mock.timers.enable({ apis: ['setTimeout'] });
       setDifficulty(guild, '困难');
       let notice;
-      const { group } = startQuestion(guild, (degree) => {
+      const { group } = await startQuestion(guild, (degree) => {
         notice = [qsDegree(degree), questionPoints(degree)];
       });
       setDifficulty(guild, '简单');
+      const loading = startQuestion(guild);
       t.mock.timers.tick(group.cd * 1000);
       assert.deepEqual(notice, ['困难', 3]);
-      assert.equal(startQuestion(guild).mixedAns.length, 4);
+      assert.equal((await loading).mixedAns.length, 4);
       clearTimers(guild);
     });
     await t.test('普通消息和无关数字不产生回复', async () => {
@@ -202,7 +344,7 @@ test('奶酪插件隔离回归', async (t) => {
             body: JSON.stringify(body),
           });
         const marker = 'isolated-test-value';
-        cfg.setConfig(marker, ['api_key'], 'ai');
+        await cfg.setConfig(marker, ['api_key'], 'ai');
         const { data } = await (await fetch(url)).json();
         assert.ok(!JSON.stringify(data).includes(marker), '配置接口返回了已保存的密钥');
         const ai = data.find((item) => item.key === 'ai');
@@ -215,7 +357,7 @@ test('奶酪插件隔离回归', async (t) => {
         theme.value.find((item) => item.prop === 'width').value = '575px';
         assert.equal((await post(theme)).status, 200);
         assert.equal(cfg.getConfig('theme').width, '575px');
-        assert.match(await readFile(root + '/config/theme.yaml', 'utf8'), /legacyOption: keep/);
+        assert.match(await readFile(files + '/config/theme.yaml', 'utf8'), /legacyOption: keep/);
         assert.equal((await post({ key: '../unlisted', value: [] })).status, 400);
       } finally {
         await new Promise((resolve) => server.close(resolve));
@@ -395,7 +537,7 @@ test('奶酪插件隔离回归', async (t) => {
       const { Playwright } = await import('jsxp');
       const render = Playwright.prototype.render;
       const enabled = cfg.getConfig('composite_img').enabled === true;
-      cfg.setConfig(true, ['enabled'], 'composite_img');
+      await cfg.setConfig(true, ['enabled'], 'composite_img');
       const a = { UserId: 'mode-a', GuildId: 'mode-group' };
       const others = [
         { ...a, UserId: 'mode-b' },
@@ -417,12 +559,12 @@ test('奶酪插件隔离回归', async (t) => {
         assert.match((await reply('/混合模式', a)).text, /当前 2 · 正片叠底/);
       } finally {
         Playwright.prototype.render = render;
-        cfg.setConfig(enabled, ['enabled'], 'composite_img');
+        await cfg.setConfig(enabled, ['enabled'], 'composite_img');
       }
     });
     await t.test('手输预览和合成指令不能读取其他群或用户的最近搜索', async () => {
       const enabled = cfg.getConfig('composite_img').enabled === true;
-      cfg.setConfig(true, ['enabled'], 'composite_img');
+      await cfg.setConfig(true, ['enabled'], 'composite_img');
       const original = globalThis.fetch;
       const image = await readFile(new URL('../public/apps/geng/question/0.png', import.meta.url));
       const a = { UserId: 'search-a', GuildId: 'search-room' };
@@ -456,7 +598,7 @@ test('奶酪插件隔离回归', async (t) => {
         }
       } finally {
         globalThis.fetch = original;
-        cfg.setConfig(enabled, ['enabled'], 'composite_img');
+        await cfg.setConfig(enabled, ['enabled'], 'composite_img');
       }
     });
     await t.test('旧取消按钮不会取消新操作，手动取消仍可用', async () => {
@@ -501,28 +643,94 @@ test('奶酪插件隔离回归', async (t) => {
       assert.match((await reply(clean.commands[0])).text, /已清理/);
       assert.match((await reply(clean.commands[0])).text, /失效/);
     });
+    await t.test('内置题图由构建产物提供，不依赖旧版 public 目录', async () => {
+      const { pluginInfo } = await import('../lib/package.js');
+      const { resolveMaterial, verifyBytes, base } = await import('../lib/infrastructure/materials/index.js');
+      const previous = pluginInfo.PUBLIC_PATH;
+      try {
+        pluginInfo.PUBLIC_PATH = join(dir, 'no-legacy-assets');
+        for (let i = 0; i < 24; i++) {
+          const name = i + '.png';
+          const result = await resolveMaterial('meme', name);
+          verifyBytes('meme', name, result.bytes, base.meme);
+        }
+      } finally {
+        pluginInfo.PUBLIC_PATH = previous;
+      }
+    });
+    await t.test('异步加载同群题图时只有最后一轮生效，结束可取消加载', async () => {
+      const { startQuestion, currentRound, clearTimers } = await import('../lib/features/meme/service.js');
+      const id = 'loading-round';
+      const [first, last] = await Promise.allSettled([startQuestion(id), startQuestion(id)]);
+      assert.equal(first.status, 'rejected');
+      assert.equal(last.status, 'fulfilled');
+      assert.equal(currentRound(id), last.value.round);
+      const cancelled = startQuestion(id);
+      clearTimers(id);
+      await assert.rejects(cancelled, /题目已更新/);
+      assert.equal(currentRound(id), undefined);
+    });
+    await t.test('首次加载题图时聊天指令可以取消，不会在结束后开题', async (t) => {
+      const { storage } = await import('../lib/infrastructure/storage/files.js');
+      const { startQuestion, currentRound } = await import('../lib/features/meme/service.js');
+      const store = storage().store;
+      const exists = store.exists.bind(store);
+      const gate = Promise.withResolvers();
+      t.mock.method(
+        store,
+        'exists',
+        async (path) => {
+          await gate.promise;
+          return exists(path);
+        },
+        { times: 1 }
+      );
+      const pending = startQuestion('group-1');
+      try {
+        assert.match((await reply('/结束')).text, /已结束本次竞答/);
+      } finally {
+        gate.resolve();
+        await assert.rejects(pending, /题目已更新/);
+      }
+      assert.equal(currentRound('group-1'), undefined);
+    });
+    await t.test('生成二维码和复制图片只读写 FileStore 相对路径', async () => {
+      const { getQRCode } = await import('../lib/shared/utils/qrcode.js');
+      const { requestBuffer } = await import('../lib/shared/utils/index.js');
+      const { compressImage } = await import('../lib/infrastructure/render/imageProcessor.js');
+      const url = await getQRCode('cheese', 'examples/qr.png');
+      const png = await requestBuffer('examples/qr.png');
+      assert.equal(url, 'data:image/png;base64,' + png.toString('base64'));
+      await compressImage('examples/qr.png', 'examples/copy.png');
+      assert.ok((await requestBuffer('examples/copy.png')).length);
+      await assert.rejects(requestBuffer('../outside'));
+    });
     await t.test('素材包保留旧版路径、拒绝错包和篡改，缺图不创建新轮次', async () => {
       const { base, resolveMaterial, parseManifest, verifyBytes, status } =
         await import('../lib/infrastructure/materials/index.js');
       const { pluginInfo } = await import('../lib/package.js');
       const { startQuestion, currentRound } = await import('../lib/features/meme/service.js');
-      assert.ok(status('meme').count >= 24);
-      assert.ok(resolveMaterial('meme', '0.png').endsWith('0.png'));
-      assert.equal(resolveMaterial('meme', '../foo'), undefined);
+      assert.ok((await status('meme')).count >= 24);
+      assert.ok((await resolveMaterial('meme', '0.png')).path.endsWith('0.png'));
+      assert.equal(await resolveMaterial('meme', '../foo'), undefined);
       assert.throws(() => parseManifest('luck', JSON.stringify(base.meme)));
       assert.throws(() => verifyBytes('meme', '0.png', Buffer.from('bad'), base.meme));
+      const { builtin } = await import('../lib/infrastructure/materials/builtin.js');
+      const saved = new Map(builtin);
       const path = pluginInfo.PUBLIC_PATH;
       try {
+        builtin.clear();
         pluginInfo.PUBLIC_PATH = dir;
-        assert.throws(() => startQuestion('empty'), /暂无可用题图/);
+        await assert.rejects(() => startQuestion('empty'), /暂无可用题图/);
         assert.equal(currentRound('empty'), undefined);
-        assert.equal(resolveMaterial('luck', '冰雾花.gif'), undefined);
+        assert.equal(await resolveMaterial('luck', '冰雾花.gif'), undefined);
       } finally {
         pluginInfo.PUBLIC_PATH = path;
+        for (const [n, data] of saved) builtin.set(n, data);
       }
     });
-    await t.test('离线安装、同包互斥、损坏修复、保护额外文件及卸载回退', async () => {
-      const { base, resolveMaterial, legacy, installed, root, invalidate } =
+    await t.test('离线安装、同包互斥、损坏修复、保护额外文件及卸载回退', async (t) => {
+      const { base, resolveMaterial, legacy, installed, root, oldRoot, invalidate } =
         await import('../lib/infrastructure/materials/index.js');
       const { manage } = await import('../lib/infrastructure/materials/installer.js');
       const { copyFile, unlink } = await import('node:fs/promises');
@@ -530,7 +738,8 @@ test('奶酪插件隔离回归', async (t) => {
       const original = base.meme;
       const name = '0.png';
       const source = join(legacy('meme'), name);
-      const bundle = join(root, 'bundles', 'meme');
+      assert.equal(root, join(process.cwd(), files, 'materials'));
+      const bundle = join(oldRoot, 'bundles', 'meme');
       const dest = installed('meme');
       const file = join(dest, 'files', name);
       // 只用一张真实原图，整个测试目录与宿主隔离。
@@ -546,12 +755,30 @@ test('奶酪插件隔离回归', async (t) => {
         const installing = manage('meme', '安装');
         assert.match(await manage('meme', '卸载'), /正在处理/);
         assert.match(await installing, /成功/);
-        assert.equal(resolveMaterial('meme', name), file);
+        assert.equal((await resolveMaterial('meme', name)).path, file);
         await writeFile(file, 'damaged');
-        assert.equal(resolveMaterial('meme', name), source);
+        assert.equal((await resolveMaterial('meme', name)).path, source);
         await assert.rejects(manage('meme', '检查'), /损坏/);
         assert.match(await manage('meme', '修复'), /成功/);
-        assert.equal((await readFile(source)).equals(await readFile(file)), true);
+        const repaired = (await resolveMaterial('meme', name)).path;
+        await t.test('更新包校验失败时保留当前版本', async (t) => {
+          const { default: http } = await import('isomorphic-git/http/node');
+          t.mock.method(http, 'request', async () => {
+            throw Error('offline');
+          });
+          t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+          const manifestPath = join(bundle, 'materials.json');
+          const before = await readFile(join(dest, 'materials.json'), 'utf8');
+          try {
+            await writeFile(manifestPath, '{}');
+            await assert.rejects(manage('meme', '更新'), /离线包/);
+            assert.equal(await readFile(join(dest, 'materials.json'), 'utf8'), before);
+            assert.equal((await resolveMaterial('meme', name)).path, repaired);
+          } finally {
+            await writeFile(manifestPath, JSON.stringify(base.meme));
+          }
+        });
+        assert.equal((await readFile(source)).equals(await readFile(repaired)), true);
         if (process.env.CHEESE_RENDER_TEST === '1') {
           const installedCard = await reply('/奶酪安装素材 识梗');
           assert.match(installedCard.text, /无需重复安装/);
@@ -565,7 +792,7 @@ test('奶酪插件隔离回归', async (t) => {
           } finally {
             globalThis.fetch = fetchBefore;
           }
-          await unlink(file);
+          await unlink(repaired);
           const incomplete = await reply('/奶酪素材');
           assert.ok(incomplete.commands.includes('/奶酪修复素材 识梗'));
           assert.ok(!incomplete.commands.includes('/奶酪更新素材'));
@@ -582,8 +809,43 @@ test('奶酪插件隔离回归', async (t) => {
         await assert.rejects(manage('meme', '卸载'), /额外/);
         assert.equal(await readFile(extra, 'utf8'), 'keep');
         await unlink(extra);
+        const { rename } = await import('node:fs/promises');
+        const oldPack = join(oldRoot, 'meme');
+        await rename(dest, oldPack);
+        invalidate('meme');
+        assert.ok((await resolveMaterial('meme', name)).path.startsWith(oldPack + '/'));
+        const oldPicture = (await resolveMaterial('meme', name)).path;
+        await t.test('迁移发布清单失败仍可读取旧素材包', async (t) => {
+          const { storage } = await import('../lib/infrastructure/storage/files.js');
+          const { default: http } = await import('isomorphic-git/http/node');
+          t.mock.method(http, 'request', async () => {
+            throw Error('offline');
+          });
+          const store = storage().store;
+          const rename = store.rename.bind(store);
+          t.mock.method(store, 'rename', async (from, to) => {
+            if (to === 'materials/meme/materials.json') throw Error('模拟发布失败');
+            return rename(from, to);
+          });
+          await writeFile(oldPicture, 'damaged');
+          try {
+            await assert.rejects(manage('meme', '修复'), /模拟发布失败/);
+          } finally {
+            await writeFile(oldPicture, await readFile(source));
+          }
+          assert.equal((await resolveMaterial('meme', name)).path, oldPicture);
+        });
+        await t.test('迁移中断留下部分题图，仍优先读旧包且可继续修复', async () => {
+          await writeFile(join(dest, '.cheese'), 'meme');
+          await writeFile(file, 'partial');
+          assert.equal((await resolveMaterial('meme', name)).path, oldPicture);
+          await writeFile(oldPicture, 'damaged');
+          assert.match(await manage('meme', '修复'), /成功/);
+        });
+        assert.equal((await resolveMaterial('meme', name)).path, file);
+        assert.equal(await readFile(oldPicture, 'utf8'), 'damaged');
         await manage('meme', '卸载');
-        assert.equal(resolveMaterial('meme', name), source);
+        assert.equal((await resolveMaterial('meme', name)).path, source);
       } finally {
         base.meme = original;
         invalidate('meme');
@@ -636,7 +898,7 @@ test('奶酪插件隔离回归', async (t) => {
     await t.test('原图模式按钮绑定轮次，过期答题和结束不影响当前题，兼容数字抢答', async () => {
       assert.equal(cfg.getConfig('meme').merge_img, true);
       assert.equal(cfg.getConfig('meme').merge_result, false);
-      cfg.setConfig(false, ['merge_img'], 'meme');
+      await cfg.setConfig(false, ['merge_img'], 'meme');
       await call('set_meme_degree', { degree: '地狱' });
       const first = await reply('看图识梗');
       assert.ok(first.types.includes('Image'), first.types.join(','));
@@ -956,7 +1218,7 @@ test('奶酪插件隔离回归', async (t) => {
             () => saveSettings({ key: 'theme', value: [{ prop: 'luck_animation_seconds', value: 61 }] }),
             /60/
           );
-          saveSettings({ key: 'theme', value: fields.map(([, prop, , value]) => ({ prop, value })) });
+          await saveSettings({ key: 'theme', value: fields.map(([, prop, , value]) => ({ prop, value })) });
           for (const [, key, , value] of fields) assert.equal(cfg.getConfig('theme')[key], value);
         });
         await t.test('默认帮助更新复用导航，自定义帮助跨组分页', async () => {
@@ -978,7 +1240,7 @@ test('奶酪插件隔离回归', async (t) => {
                 !last.commands.includes('/奶酪自定义帮助第4页')
             );
           } finally {
-            cfg.setYamlAll('help', { custom });
+            await cfg.setYamlAll('help', { custom });
           }
         });
         const saved = await reply('/奶酪设置识梗间隔10');
@@ -1016,7 +1278,7 @@ test('奶酪插件隔离回归', async (t) => {
           const nextPage = await reply('/奶酪查看帮助配置 2');
           assert.ok(nextPage.commands.includes('/奶酪查看帮助配置 1'));
         }
-        cfg.setConfig(true, ['enabled'], 'composite_img');
+        await cfg.setConfig(true, ['enabled'], 'composite_img');
         const guide = await reply('/头像合成帮助');
         assert.ok(guide.types.includes('Image') && guide.commands.includes('/混合模式'));
         await t.test('混合模式四页导航、全局编号和降级提示', async () => {
@@ -1079,7 +1341,7 @@ test('奶酪插件隔离回归', async (t) => {
           await started.promise;
           const search = await reply('搜索图片星星').finally(() => delayed.resolve());
           assert.equal((await stale).types.length, 0);
-          const saved = JSON.parse(await readFile(root + '/maskDB.json', 'utf8'));
+          const saved = JSON.parse(await readFile(files + '/maskDB.json', 'utf8'));
           assert.equal(saved[0].tagList, '星星');
           assert.ok(search.types.includes('Image'));
           const preview = await reply(search.commands[0]);
@@ -1113,19 +1375,19 @@ test('奶酪插件隔离回归', async (t) => {
           assert.match((await reply(bound)).text, /素材已切换/);
         } finally {
           globalThis.fetch = originalFetch;
-          cfg.setConfig(false, ['enabled'], 'composite_img');
+          await cfg.setConfig(false, ['enabled'], 'composite_img');
         }
         const timeout = await Pictures('memeQs', {
           data: { url: avatar, timeout: true, answer: '【3】示例答案', level: '困难', points: 3, tip: '' },
         });
         assert.ok((await sharp(timeout).metadata()).width >= 500);
-        cfg.setConfig(true, ['merge_img'], 'meme');
+        await cfg.setConfig(true, ['merge_img'], 'meme');
         assert.equal(cfg.getConfig('meme').merge_img, true);
         const merged = await reply('看图识梗');
         assert.ok(merged.types.includes('Image'));
         assert.ok(!merged.types.includes('Text'));
         assert.doesNotMatch(merged.text, /回复序号/);
-        cfg.setConfig(true, ['merge_result'], 'meme');
+        await cfg.setConfig(true, ['merge_result'], 'meme');
         assert.doesNotMatch(merged.text, /限时|选项/);
         assert.equal(merged.commands.filter((c) => c.startsWith('/奶酪答题')).length, 4);
         try {
@@ -1153,7 +1415,7 @@ test('奶酪插件隔离回归', async (t) => {
         } finally {
           globalThis.fetch = originalFetch;
           console.log('audit total', auditedMessages, auditedCommands);
-          cfg.setConfig(false, ['merge_img'], 'meme');
+          await cfg.setConfig(false, ['merge_img'], 'meme');
           await call('set_meme_degree', { degree: '简单' });
         }
       });
@@ -1168,11 +1430,18 @@ test('奶酪插件隔离回归', async (t) => {
     });
     await t.test('同进程卸载后再次挂载，恢复三库与配置', async () => {
       await call('start_meme');
+      const confirmation = await reply('/奶酪清理缓存');
+      const saving = cfg.setConfig('saved', ['beforeClose'], 'theme');
       await app.unmount('alemonjs-cheese');
+      await saving;
+      await assert.rejects(cfg.setConfig('late', ['beforeClose'], 'theme'), /已关闭/);
       assert.equal(luck.db.open, false);
-      await writeFile(root + '/config/meme.yaml', 'timeout: 20\ninterval: 10\nmerge_img: true\n');
+      await writeFile(files + '/config/meme.yaml', 'timeout: 20\ninterval: 10\nmerge_img: true\n');
       await app.mount(plugin, {}, 'alemonjs-cheese');
       assert.equal(cfg.getConfig('meme').merge_result, true);
+      assert.equal(cfg.getConfig('theme').legacyB, 'b');
+      assert.equal(cfg.getConfig('theme').beforeClose, 'saved');
+      assert.match((await reply(confirmation.commands[0])).text, /失效/);
       assert.equal(luck.getUser('old').debris, 42);
       assert.equal(meme.getPlayer('old-group', 'old').score, 51);
       assert.equal(marriage.findMarriageByUser('old').favor, 42.5);
@@ -1182,6 +1451,44 @@ test('奶酪插件隔离回归', async (t) => {
       assert.equal(cfg.getConfig('ai').api_key, 'isolated-test-value');
       assert.equal((await call('get_my_partner')).data.partnerId, 'bob');
       assert.equal((await call('start_meme')).data.choices.length, 4);
+    });
+    await t.test('清理会话后迟到的搜索结果不会覆盖索引', async (t) => {
+      const { clearSessions } = await import('../lib/app/sessions.js');
+      const enabled = cfg.getConfig('composite_img').enabled === true;
+      await cfg.setConfig(true, ['enabled'], 'composite_img');
+      const before = await readFile(files + '/maskDB.json', 'utf8');
+      const entered = Promise.withResolvers();
+      const gate = Promise.withResolvers();
+      t.mock.method(globalThis, 'fetch', async () => {
+        entered.resolve();
+        await gate.promise;
+        return Response.json({ code: 200, data: [{ detailInfo: 'stale' }] });
+      });
+      const search = reply('/搜索图片 延迟');
+      try {
+        await entered.promise;
+        // alemonjs/testing 要求事件结束后才能卸载，这里直接触发卸载时的会话清理。
+        clearSessions();
+      } finally {
+        gate.resolve();
+        await search;
+      }
+      assert.equal(await readFile(files + '/maskDB.json', 'utf8'), before);
+      await cfg.setConfig(enabled, ['enabled'], 'composite_img');
+    });
+    await t.test('损坏的旧配置不阻塞挂载，修正后可再次导入', async () => {
+      const { unlink } = await import('node:fs/promises');
+      await app.unmount('alemonjs-cheese');
+      await unlink(files + '/config/mermaid.yaml');
+      await writeFile(root + '/config/mermaid.yaml', 'use_theme: [');
+      await app.mount(plugin, {}, 'alemonjs-cheese');
+      assert.equal(cfg.getConfig('mermaid').use_theme, false);
+      assert.equal(await readFile(root + '/config/mermaid.yaml', 'utf8'), 'use_theme: [');
+      await assert.rejects(readFile(files + '/config/mermaid.yaml'), { code: 'ENOENT' });
+      await writeFile(root + '/config/mermaid.yaml', 'use_theme: true\n');
+      await app.unmount('alemonjs-cheese');
+      await app.mount(plugin, {}, 'alemonjs-cheese');
+      assert.equal(cfg.getConfig('mermaid').use_theme, true);
     });
     await t.test('跨零点先抽签再触发每日任务，不重复领奖或追加记录', async (t) => {
       const { drawLuck } = await import('../lib/features/luck/service.js');

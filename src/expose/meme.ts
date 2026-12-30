@@ -26,7 +26,7 @@ export const memeActions = {
     }),
     async (_input, user) => {
       requireGroup(user);
-      const { group, mixedAns, imageUrl } = startQuestion(user.guildId);
+      const { group, mixedAns, imageUrl } = await startQuestion(user.guildId);
       return {
         questionId: group.id,
         imageUrl,

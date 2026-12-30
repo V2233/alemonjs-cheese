@@ -1,14 +1,12 @@
 import type { ICfgKey } from '@src/app/types';
 import chokidar from 'chokidar';
 import _ from 'lodash';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { templates } from './templates';
+import { initialText, storage, writeAtomic } from '@src/infrastructure/storage/files';
 import { join } from 'node:path';
 import YAML from 'yaml';
 
-import { pluginInfo } from '@src/package';
 import yamlHandler from '@src/app/yamlHandler';
-
-const { ROOT_PATH, DATA_PATH } = pluginInfo;
 
 /**
  * ********
@@ -16,8 +14,9 @@ const { ROOT_PATH, DATA_PATH } = pluginInfo;
  * ********
  */
 class Cfg {
-  defConfigDir = join(ROOT_PATH, 'config', 'default_config');
-  userConfigDir = join(DATA_PATH, 'config');
+  get userConfigDir() {
+    return join(storage().root, 'config');
+  }
   /**
    *
    */
@@ -27,22 +26,32 @@ class Cfg {
    * 监听文件
    */
   watcher: Record<string, ReturnType<typeof chokidar.watch>> = {};
+  private pending = Promise.resolve();
+  private starting?: Promise<void>;
+  private closing = false;
   async dispose() {
+    this.closing = true;
+    await this.starting?.catch(() => {});
     await Promise.all(Object.values(this.watcher).map((w) => w.close()));
+    await this.pending;
     this.watcher = {};
     this.config = {};
-    this.started = false;
+    this.starting = undefined;
   }
 
-  private started = false;
-  constructor() {
-    this.start();
-  }
   start() {
-    if (this.started) return;
-    if (!existsSync(this.userConfigDir)) mkdirSync(this.userConfigDir, { recursive: true });
-    this.mergeYamlFile();
-    this.started = true;
+    if (this.closing && this.starting) return Promise.reject(Error('配置正在关闭'));
+    this.closing = false;
+    return (this.starting ??= this.mergeYamlFile().catch((error) => {
+      this.starting = undefined;
+      throw error;
+    }));
+  }
+
+  private enqueue(job: () => Promise<void>) {
+    const task = this.pending.then(job);
+    this.pending = task.catch(() => {});
+    return task;
   }
 
   /**
@@ -298,148 +307,94 @@ class Cfg {
    * @returns
    */
   setConfig(data: any, parentKeys: any[], name: string) {
-    this.setYaml('config', name, data, parentKeys);
+    return this.edit(name, (doc) => doc.setDataRecursion(data, parentKeys));
   }
 
-  /**
-   * 获取配置yaml
-   * @param type 默认跑配置-defSet，用户配置-config
-   * @param name 名称
-   */
+  setYamlAll(name: string, data: Record<string, unknown>) {
+    return this.edit(name, (doc) => {
+      for (const [key, value] of Object.entries(data)) doc.set(key, value);
+    });
+  }
+
   getYaml(type: 'config' | 'default_config', name: string) {
-    try {
-      const dir = type === 'default_config' ? this.defConfigDir : this.userConfigDir;
-      const file = join(dir, `${name}.yaml`);
-      const key = `${type}.${name}`;
-      if (this.config[key]) return this.config[key];
-      this.config[key] = YAML.parse(readFileSync(file, 'utf8'));
-      this.watch(file, name, type);
-      return this.config[key];
-    } catch (err) {
-      return undefined;
-    }
+    const key = type + '.' + name;
+    if (this.config[key]) return this.config[key];
+    // 独立图片预览未挂载机器人时，只读随包默认值。
+
+    return (this.config['default_config.' + name] ??= YAML.parse(templates[name]));
   }
 
-  /**
-   * 修改配置yaml
-   * @param type 默认跑配置-defSet，用户配置-config
-   * @param name 名称
-   */
-  setYaml(type: 'config' | 'default_config', name: string, data: any, parentKeys: any[]) {
-    const dir = type === 'default_config' ? this.defConfigDir : this.userConfigDir;
-    const file = join(dir, `${name}.yaml`);
-    const doc = new yamlHandler(file);
-    doc.setDataRecursion(data, parentKeys);
-    doc.save();
-    this.config[`${type}.${name}`] = doc.jsonData;
-    this.watch(file, name, type);
-  }
-
-  /**
-   * 批量修改配置yaml
-   * @param type 默认跑配置-defSet，用户配置-config
-   * @param name 名称
-   */
-  setYamlAll(name, data, type: 'config' | 'default_config' = 'config') {
-    const dir = type === 'default_config' ? this.defConfigDir : this.userConfigDir;
-    const file = join(dir, `${name}.yaml`);
-    const doc = new yamlHandler(file);
-    Object.keys(data).forEach((key) => {
-      doc.set(key, data[key]);
+  private edit(name: string, change: (doc: yamlHandler) => void) {
+    if (this.closing) return Promise.reject(Error('配置已关闭'));
+    return this.enqueue(async () => {
+      const path = 'config/' + name + '.yaml';
+      const text = await storage().store.readFile(path, 'utf8');
+      const { doc } = this.parseConfig(name, text);
+      change(doc);
+      const output = doc.document.toString();
+      const value = new yamlHandler(output).jsonData;
+      await writeAtomic(path, output, { expected: text });
+      this.config['config.' + name] = value;
     });
-    doc.save();
-    this.config[`${type}.${name}`] = doc.jsonData;
-    this.watch(file, name, type);
   }
 
-  /**
-   * 合并带有注释项的配置,初始化配置
-   * @param name
-   * @returns
-   */
-  mergeYamlFile() {
-    const path = this.userConfigDir;
-    const pathDef = this.defConfigDir;
-
-    // 得到文件
-    const files = readdirSync(pathDef).filter((file) => file.endsWith('.yaml'));
-
-    for (const file of files) {
-      const cfgFile = join(path, file);
-      const cfgFileDef = join(pathDef, file);
-
-      if (!existsSync(cfgFile)) {
-        copyFileSync(cfgFileDef, cfgFile);
-      } else {
-        // 获取用户配置
-        const cfg = this.getConfig(file.replace('.yaml', '').replace(/.*\\|.*\//g, '') as keyof ICfgKey);
-
-        // 创建默认Yaml实例
-        const doc = new yamlHandler(cfgFileDef);
-        const defCfg = doc.jsonData;
-        // 以用户文档为基础合并新增字段，保留旧字段和用户注释。
-        if (!cfg || typeof cfg !== 'object') continue;
-        const userDoc = new yamlHandler(cfgFile);
-        // 合并一层配置，不适用于层级较深的对象或数组
-        Object.entries(defCfg).forEach(([key, value]) => {
-          // 旧配置的合并开关同时控制出题和结算。
-          if (file === 'meme.yaml' && key === 'merge_result' && !(key in cfg) && 'merge_img' in cfg) {
-            userDoc.set(key, cfg.merge_img);
-            return;
-          }
-          // default 是"随版本更新覆盖"的字段，强制用默认值，不合并用户旧值
-          if (key === 'default') {
-            userDoc.set(key, value);
-            return;
-          }
-
-          if (key in cfg) {
-            if (Array.isArray(value)) {
-              // 数组字段：明确语义。通常是覆盖，不做按索引 merge
-              userDoc.set(key, cfg[key]);
-            } else if (value instanceof Object) {
-              // 普通对象：深合并，target 用 {} 没问题
-              userDoc.set(key, _.merge({}, value, cfg[key]));
-            } else {
-              userDoc.set(key, cfg[key]);
-            }
-          } else {
-            userDoc.set(key, value);
-          }
-        });
-        if (!_.isEqual(cfg, userDoc.jsonData)) userDoc.save(cfgFile);
-        this.config['config.' + file.slice(0, -5)] = userDoc.jsonData;
+  private parseConfig(name: string, text: string, startup = false) {
+    const doc = new yamlHandler(text);
+    const cfg = doc.jsonData;
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw Error('无效配置 ' + name);
+    const defaults = YAML.parse(templates[name]);
+    for (const [key, value] of Object.entries(defaults)) {
+      // 在补全其他字段前，以旧开关推导结算选项。
+      if (name === 'meme' && key === 'merge_result' && !(key in cfg) && 'merge_img' in cfg) {
+        doc.set(key, cfg.merge_img);
+      } else if (!(key in cfg) || (startup && key === 'default')) {
+        if (!_.isEqual(value, cfg[key])) doc.set(key, value);
+      } else if (key !== 'default' && _.isPlainObject(value)) {
+        const merged = _.merge({}, value, cfg[key]);
+        if (!_.isEqual(merged, cfg[key])) doc.set(key, merged);
       }
     }
+    return { doc, changed: !_.isEqual(cfg, doc.jsonData) };
   }
 
-  /**
-   * 监听配置文件
-   * @param file
-   * @param name
-   * @param type
-   * @returns
-   */
-  watch(file: string, name: string, type = 'default_config') {
-    const key = `${type}.${name}`;
-    if (this.watcher[key]) return;
-    const watcher = chokidar.watch(file);
-    watcher.on('change', () => {
+  private async mergeYamlFile() {
+    for (const [name, defaults] of Object.entries(templates)) {
+      const path = 'config/' + name + '.yaml';
+      const { text, fresh } = await initialText(path, defaults);
+      const key = 'config.' + name;
+      let parsed: ReturnType<Cfg['parseConfig']>;
       try {
-        this.config[key] = YAML.parse(readFileSync(file, 'utf8'));
+        parsed = this.parseConfig(name, text, true);
       } catch {
-        console.warn(`[奶酪] ${name} 配置解析失败，保留上次有效配置`);
-        return;
+        console.warn('[奶酪] ' + path + ' 配置解析失败，保留原件，本次使用默认值');
+        this.config[key] = YAML.parse(defaults);
+        this.watch(key, path);
+        continue;
       }
-      console.info(`[${pluginInfo.PLUGIN_NAME}][修改配置文件][${name}]`);
-    });
+      const { doc, changed } = parsed;
+      if (fresh || changed)
+        await writeAtomic(path, changed ? doc.document.toString() : text, { expected: fresh ? null : text });
+      this.config[key] = doc.jsonData;
+      this.watch(key, path);
+    }
+  }
+
+  private watch(key: string, path: string) {
+    if (this.watcher[key]) return;
+    const watcher = chokidar.watch(join(storage().root, path), { ignoreInitial: true });
+    const reload = () =>
+      !this.closing &&
+      this.enqueue(async () => {
+        try {
+          const text = await storage().store.readFile(path, 'utf8');
+          this.config[key] = this.parseConfig(key.slice('config.'.length), text).doc.jsonData;
+        } catch {
+          console.warn('[奶酪] ' + path + ' 配置解析失败，保留上次有效配置');
+        }
+      });
+    watcher.on('change', reload).on('add', reload);
     this.watcher[key] = watcher;
   }
 }
 
-/**
- * **********
- *
- * ***
- */
 export default new Cfg();

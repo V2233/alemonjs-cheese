@@ -1,9 +1,6 @@
 // marry.ts
 
-import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { join } from 'path';
-
-import { pluginInfo } from '@src/package'; // 假设这是你的插件信息路径
+import {initialText,writeAtomic} from '@src/infrastructure/storage/files';
 
 // --- 1. 数据类型定义 ---
 
@@ -46,38 +43,27 @@ interface DBSchema {
 
 // --- 2. 数据库管理类 (核心优化) ---
 
-const DB_PATH = join(pluginInfo.DATA_PATH, 'marryDB.json');
+const DB_PATH = 'marryDB.json';
 
 export class MarriageDB {
   private marriages: Map<string, IMarriage> = new Map(); // id -> Marriage
   private players: Map<string, IPlayer> = new Map(); // uid -> IPlayer
   private uidToMarriageId: Map<string, string> = new Map(); // uid -> marriageId (O(1) 查询核心)
 
-  constructor() {
-    this.load();
-  }
-
-  /** 初始化加载 */
-  private load() {
-    if (!existsSync(DB_PATH)) {
-      this.save(); // 创建空文件
-      return;
+  static async open() {
+    const db=new MarriageDB();
+    const {text,fresh}=await initialText(DB_PATH,'{"marriages":[],"players":{}}');
+    const json: DBSchema=JSON.parse(text);
+    for(const m of json.marriages){
+      db.marriages.set(m.id,m);
+      db.uidToMarriageId.set(m.husband,m.id);
+      db.uidToMarriageId.set(m.wife,m.id);
     }
-    try {
-      const raw = readFileSync(DB_PATH, 'utf-8');
-      const json: DBSchema = JSON.parse(raw);
-
-      // 重建索引
-      json.marriages.forEach(m => {
-        this.marriages.set(m.id, m);
-        this.uidToMarriageId.set(m.husband, m.id);
-        this.uidToMarriageId.set(m.wife, m.id);
-      });
-      Object.values(json.players).forEach(p => this.players.set(p.uid, p));
-    } catch (e) {
-      console.error('加载婚姻数据库失败', e);
-    }
+    for(const player of Object.values(json.players??{}))db.players.set(player.uid,player);
+    if(fresh)await writeAtomic(DB_PATH,text);
+    return db;
   }
+  private pending=Promise.resolve();
 
   /** 持久化保存 */
   save() {
@@ -85,7 +71,10 @@ export class MarriageDB {
       marriages: Array.from(this.marriages.values()),
       players: Object.fromEntries(this.players),
     };
-    writeFileSync(DB_PATH, JSON.stringify(data, null, 2));
+    const snapshot=JSON.stringify(data,null,2);
+    const task=this.pending.then(()=>writeAtomic(DB_PATH,snapshot));
+    this.pending=task.catch(()=>{});
+    return task;
   }
 
   // --- 查询接口 (性能优化点) ---
@@ -113,7 +102,7 @@ export class MarriageDB {
     this.marriages.set(marriage.id, marriage);
     this.uidToMarriageId.set(marriage.husband, marriage.id);
     this.uidToMarriageId.set(marriage.wife, marriage.id);
-    this.save();
+    return this.save();
   }
 
   /** 删除婚姻 (离婚) */
@@ -123,24 +112,24 @@ export class MarriageDB {
       this.marriages.delete(mid);
       this.uidToMarriageId.delete(m.husband);
       this.uidToMarriageId.delete(m.wife);
-      this.save();
+      return this.save();
     }
   }
 
   /** 获取或创建玩家 */
-  getPlayer(uid: string, name: string, gender: 'male' | 'female'): IPlayer {
+  async getPlayer(uid: string, name: string, gender: 'male' | 'female'): Promise<IPlayer> {
     if (!this.players.has(uid)) {
       //@ts-ignore
       const p: IPlayer = { uid, name, gender, personalFund: 0 };
       this.players.set(uid, p);
-      this.save();
+      await this.save();
     }
     return this.players.get(uid)!;
   }
 }
 
 // 导出单例
-export const db = new MarriageDB();
+export const db = await MarriageDB.open();
 
 export interface IMarriageData {
   /** 夫妻共同数据 */

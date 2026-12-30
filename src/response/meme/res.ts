@@ -10,7 +10,7 @@ import { getGlobalEventStore, useEventStore } from '@src/infrastructure/state/in
 import type { IGroup } from '@src/features/meme/types';
 import Cfg from '@src/app/config';
 import { useEvent } from 'alemonjs';
-import { readFile } from 'node:fs/promises';
+
 import { numberButtons, pageButtons, type Buttons } from '@src/infrastructure/platform/buttonLayout';
 
 import { ensureGroup, getGroup, getGroupScoreRank, updateGroupField } from '@src/features/meme/store';
@@ -26,6 +26,7 @@ import {
   questionDegree,
   qsDegree,
   isInGame,
+  isOpening,
   intervalCache,
 } from '@src/features/meme/service';
 export default async () => {
@@ -39,7 +40,12 @@ export default async () => {
   }
 
   await useErrorContext(async () => {
+    const stopping =
+      /^[#/]?结束$/.test(event.current.MessageText) &&
+      !!event.current.GuildId &&
+      isOpening(event.current.GuildId);
     if (
+      !stopping &&
       /^[#/]?(?:结束|\d+)$/.test(event.current.MessageText) &&
       (!event.current.GuildId || !isInGame(event.current.GuildId))
     )
@@ -83,7 +89,7 @@ export default async () => {
     const clearTimers = () => stopTimers(event.current.GuildId);
     // 发起看图识梗
     const sendQs = async () => {
-      const question = startQuestion(event.current.GuildId, (degree) => {
+      const question = await startQuestion(event.current.GuildId, (degree) => {
         const { group, mixedAns, QsPic } = question;
         const answer = `【${group.ans}】${mixedAns[group.ans].title}`;
         const caption = '时间到！本轮无人作答。';
@@ -125,7 +131,7 @@ export default async () => {
         : null;
       if (!current()) return;
       await sendCard({
-        image: image || readFile(QsPic),
+        image: image || question.bytes,
         caption: image ? undefined : tip + '\n\n' + options,
         plainHint: '/结束 | /懂王排行',
         fallback: '题图加载失败。\n发送 /看图识梗 可重新出题。\n\n' + options,
@@ -204,7 +210,7 @@ export default async () => {
     }
 
     // ============ 答题（优先级最低） ============
-    if (inGame) {
+    if (inGame || stopping) {
       // 结束
       if (/结束/.test(event.current.MessageText)) {
         clearTimers();
@@ -295,7 +301,7 @@ export default async () => {
           }
           intervalCache[event.current.GuildId] = setTimeout(() => {
             delete intervalCache[event.current.GuildId];
-            if (getGroup(event.current.GuildId)?.status !== 'answered') return;
+            if (!current() || isOpening(guild) || getGroup(guild)?.status !== 'answered') return;
             void sendQs().catch(useErrorHandler);
           }, cfg.interval * 1000);
         }

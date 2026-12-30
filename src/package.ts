@@ -1,29 +1,11 @@
-import { existsSync, mkdirSync, readFileSync } from 'fs';
-import { basename, join } from 'path';
-import { fileURLToPath } from 'url';
+import { getConfig } from 'alemonjs';
+import pluginPackageObj from '../package.json' with { type: 'json' };
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-/** 获取工作目录 */
-interface botType {
-  name?: string;
-  version?: string;
-  author?: string;
-  description?: string;
-}
-
-// 根路径
-const WORK_PATH = process.cwd().replace(/\\/g, '/');
-
-// bot包信息
-const botPackageObj = JSON.parse(readFileSync(join(WORK_PATH, 'package.json'), 'utf8')) as botType;
-
-/** 获取插件目录 */
-interface pluginType {
-  name?: string;
-  version?: string;
-  author?: string;
-  description?: string;
-}
-
+const WORK_PATH = process.cwd();
+// 宿主的包信息由部署目录决定。
+const botPackageObj = getConfig().package;
 const _dirname = fileURLToPath(import.meta.url);
 
 // 插件根目录
@@ -38,14 +20,8 @@ const PUBLIC_PATH = join(ROOT_PATH, 'public');
 // 插件目录名
 const ROOT_NAME = basename(ROOT_PATH);
 
-// 插件包信息
-const pluginPackageObj = JSON.parse(readFileSync(join(ROOT_PATH, 'package.json'), 'utf8')) as pluginType;
-
 // data输出目录
 const DATA_PATH = join(WORK_PATH, '.data', 'alemonjs-cheese');
-
-// 检查数据目录
-if (!existsSync(DATA_PATH)) mkdirSync(DATA_PATH, { recursive: true });
 
 /**
  * @property { string } DIST_PATH 插件编译输出目录或src目录
@@ -79,8 +55,8 @@ export const pluginInfo = {
  */
 export const botInfo = {
   WORK_PATH,
-  BOT_NAME: botPackageObj.name,
-  BOT_VERSION: botPackageObj.version,
-  BOT_DESC: botPackageObj.description,
-  BOT_AUTHOR: botPackageObj.author,
+  BOT_NAME: botPackageObj?.name,
+  BOT_VERSION: botPackageObj?.version,
+  BOT_DESC: botPackageObj?.description,
+  BOT_AUTHOR: botPackageObj?.author,
 };

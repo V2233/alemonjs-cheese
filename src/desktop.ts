@@ -1,5 +1,5 @@
 import { saveSettings } from '@src/features/setting/service';
-import { readFileSync } from 'fs';
+import template from 'cheese:frontend/index.html';
 import { join } from 'path';
 
 import { pluginInfo } from '@src/package';
@@ -12,25 +12,24 @@ const activate = (context) => {
   // 当命令被触发的时候。
   context.onCommand('open.cheese', () => {
     const dir = join(pluginInfo.ROOT_PATH, 'dist');
-    const htmlPath = join(dir, 'index.html');
-    // 确保路径存在
-    let html = readFileSync(htmlPath, 'utf-8');
+
     const scriptReg = /<script.*?src="(.+?)".*?>/;
-    const styleReg = /<link\b(?=[^>]*rel="stylesheet")[^>]*>/;
+
     // 创建 webview 路径
     const styleUri = context.createExtensionDir(join(dir, 'assets', 'index.css'));
     const scriptUri = context.createExtensionDir(join(dir, 'assets', 'index.js'));
-    html = html
+    const html = template
       .replace(scriptReg, `<script type="module" crossorigin src="${scriptUri}"></script>`)
-      .replace(styleReg, `<link rel="stylesheet" crossorigin href="${styleUri}">`);
+      .replace('</head>', `<link rel="stylesheet" crossorigin href="${styleUri}"></head>`);
     webView.loadWebView(html);
   });
   // 监听 webview 的消息。
-  webView.onMessage((data) => {
+  webView.onMessage(async (data) => {
     // console.log(data)
     try {
+      await Cfg.start();
       if (data.type === 'cheese.config.save') {
-        saveSettings(JSON.parse(data.data));
+        await saveSettings(JSON.parse(data.data));
         context.notification('配置保存～');
       } else if (data.type === 'cheese.init') {
         const cfgs = Cfg.description;

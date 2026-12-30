@@ -25,5 +25,5 @@ export function saveSettings(input: { key: string; value: { prop: string; value:
       .filter(({ prop, value }) => !(input.key === 'ai' && prop === 'api_key' && value === ''))
       .map(({ prop, value }) => [prop, updateSetting(input.key, prop, value)])
   );
-  Cfg.setYamlAll(input.key, values);
+  return Cfg.setYamlAll(input.key, values);
 }

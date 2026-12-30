@@ -1,61 +1,17 @@
-import { readFileSync, writeFileSync } from 'fs';
-import _ from 'lodash';
 import YAML from 'yaml';
 
 export default class YamlHandler {
-  document!: ReturnType<typeof YAML.parseDocument>;
-
-  /**
-   * 读写yaml文件
-   *
-   * @param yamlPath yaml文件绝对路径
-   * @param isWatch 是否监听文件变化
-   */
-  constructor(public yamlPath: string) {
-    this.initYaml();
-  }
-
-  initYaml() {
-    this.document = YAML.parseDocument(readFileSync(this.yamlPath, 'utf8'));
+  document: ReturnType<typeof YAML.parseDocument>;
+  constructor(text: string) {
+    this.document = YAML.parseDocument(text);
     if (this.document.errors.length) throw this.document.errors[0];
   }
-
-  /**返回读取的对象 json格式*/
   get jsonData() {
-    if (!this.document) {
-      return {};
-    }
     return this.document.toJSON();
   }
-
-  /*检查集合是否包含key的值(在整个文件中查询有没有这个属性,对象中的属性通过.一级一级查找)*/
-  has(keyPath: string) {
-    return this.document.hasIn(keyPath.split('.'));
-  }
-  /*返回key的值*/
-  get(keyPath: string) {
-    return _.get(this.jsonData, keyPath);
-  }
-  /*修改某个key的值*/
   set(keyPath: string, value: any) {
     this.document.setIn(keyPath.split('.'), value);
   }
-  /*删除key*/
-  delete(keyPath: string) {
-    this.document.deleteIn(keyPath.split('.'));
-  }
-  //数组添加数据
-  addIn(keyPath: string, value: any) {
-    this.document.addIn(keyPath.split('.'), value);
-  }
-  /**
-   * 设置 document 的数据（递归式）
-   * @param data 要写入的数据
-   */
-  setData(data: any) {
-    this.setDataRecursion(data, []);
-  }
-
   setDataRecursion(data, parentKeys) {
     if (Array.isArray(data)) {
       this.document.setIn(this.mapParentKeys(parentKeys), data);
@@ -80,18 +36,5 @@ export default class YamlHandler {
       }
       return k;
     });
-  }
-
-  // 彻底删除某个key
-  deleteKey(keyPath) {
-    let keys = keyPath.split('.');
-    keys = this.mapParentKeys(keys);
-    this.document.deleteIn(keys);
-  }
-
-  save(path?: string) {
-    if (!path) path = this.yamlPath;
-    const yaml = this.document.toString();
-    writeFileSync(path, yaml, 'utf8');
   }
 }

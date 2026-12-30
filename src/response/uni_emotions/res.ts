@@ -1,3 +1,4 @@
+import { sessionMap } from '@src/app/sessions';
 import { downloadImage as download } from '@src/infrastructure/materials/cache';
 import { randomUUID } from 'node:crypto';
 import { numberButtons, type Button, type Buttons } from '@src/infrastructure/platform/buttonLayout';
@@ -18,7 +19,7 @@ type Search = {
   keyword: string;
   page: number;
 };
-const searches = new Map<string, Search>();
+const searches = sessionMap<Search>();
 const tools: Buttons = [
   [
     ['搜索图片', '搜索图片', 'input'],
@@ -27,8 +28,8 @@ const tools: Buttons = [
   ],
 ];
 const pageSize = 15;
-const pendingSearches = new Map<string, symbol>();
-const modes = new Map<string, string>();
+const pendingSearches = sessionMap<symbol>();
+const modes = sessionMap<string>();
 const sessionLimit = 256;
 
 function remember<T>(records: Map<string, T>, key: string, value: T) {
@@ -115,6 +116,8 @@ export default async () => {
       try {
         result = await reqPngList(keyword, page, pageSize);
         if (pendingSearches.get(key) !== request) return;
+        if (result.length) await savePngList(result);
+        if (pendingSearches.get(key) !== request) return;
       } catch (error) {
         if (pendingSearches.get(key) !== request) return;
         throw error;
@@ -125,7 +128,6 @@ export default async () => {
         .slice(0, pageSize)
         .map((info, id) => ({ id, url: info.largeUrl, tag: info.tagList, detail: info.detailInfo }));
       if (!list.length) return sendAtText('没有更多图片了，换个关键词试试。', { buttons: tools });
-      savePngList(result);
       const token = randomUUID();
       remember(searches, key, { list, token, page, keyword });
       const nav = numberButtons(list.length, (i) => `获取图片${i} @${token}`);

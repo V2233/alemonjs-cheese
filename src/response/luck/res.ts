@@ -11,7 +11,6 @@ import { sleep } from '@src/shared/utils/index';
 import Cfg from '@src/app/config';
 import { drawLuck, changeTodayLuck, betterFortunes } from '@src/features/luck/service';
 import { ResultCode, useEvent, useMention } from 'alemonjs';
-import { readFileSync } from 'fs';
 
 import { resolveMaterial } from '@src/infrastructure/materials/index';
 import { getGlobalEventStore, useEventStore } from '@src/infrastructure/state/index';
@@ -231,10 +230,12 @@ export default async () => {
       if (reroll) {
         lines.push('改命成功！', `消耗 7 个碎片，补回 ${addDebris} 个。`);
         if (starCount !== 7 && cfg.luck_animation !== false) {
-          const animation = resolveMaterial('luck', luckyData.luckyCharm + '.gif');
+          const animation = await resolveMaterial('luck', luckyData.luckyCharm + '.gif');
           if (animation) {
             try {
-              await sendAtImage(readFileSync(animation), { buttons: [[['运势帮助', '/奶酪帮助 运势']]] });
+              await sendAtImage(animation.bytes, {
+                buttons: [[['运势帮助', '/奶酪帮助 运势']]],
+              });
               const delay = Number(cfg.luck_animation_seconds ?? 3);
               await sleep((Number.isFinite(delay) ? Math.max(0, Math.min(delay, 60)) : 3) * 1000);
             } catch {

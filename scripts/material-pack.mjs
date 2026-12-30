@@ -1,6 +1,7 @@
 // 从原图工作目录生成独立分支，不切换工作树，不把源码历史带入素材包。
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import questions from '../public/apps/geng/geng.json' with { type: 'json' };
+import manifests from '../public/materials.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { join } from 'node:path';
@@ -16,14 +17,11 @@ const blob = (data) => git(['hash-object', '-w', '--stdin'], data);
 const tree = (entries) => git(['mktree', '-z'], entries.join('\0') + '\0');
 const files = {};
 const entries = [];
-const names =
-  key === 'meme'
-    ? JSON.parse(readFileSync('public/apps/geng/geng.json')).map((_, i) => i + '.png')
-    : readdirSync('public/apps/luck/luckySignName')
-        .filter((n) => n.endsWith('.png'))
-        .map((n) => n.replace(/png$/, 'gif'));
+const names = key === 'meme' ? questions.map((_, i) => i + '.png') : Object.keys(manifests.luck.files);
 for (const name of names.sort()) {
-  const bytes = readFileSync(join(dir, name));
+  // 外部发布原图直接形成 Git blob，按实际入库字节校验，不应用换行或 LFS 过滤。
+  const oid = git(['hash-object', '-w', '--no-filters', '--', join(dir, name)]);
+  const bytes = execFileSync('git', ['cat-file', 'blob', oid], { maxBuffer: 8 * 1024 * 1024 });
   if (
     !(key === 'meme'
       ? ['png', 'jpeg'].includes((await sharp(bytes).metadata()).format)
@@ -31,7 +29,7 @@ for (const name of names.sort()) {
   )
     throw Error(name);
   files[name] = { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
-  entries.push('100644 blob ' + blob(bytes) + '\t' + name);
+  entries.push('100644 blob ' + oid + '\t' + name);
 }
 const json = JSON.stringify({ key, version, files }, null, 2) + '\n';
 const root = tree([

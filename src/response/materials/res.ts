@@ -1,3 +1,4 @@
+import { sessionMap } from '@src/app/sessions';
 import { randomUUID } from 'node:crypto';
 import { useEvent } from 'alemonjs';
 import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
@@ -15,9 +16,11 @@ const back: Buttons = [
     ['检查素材', '/奶酪检查素材'],
   ],
 ];
-function showStatus(results: string[], buttons: Buttons, caption?: string) {
-  const packs = keys.map((key) => ({ ...status(key), ...(busy(key) ? { source: '处理中' } : {}) }));
-  const data = { packs, cache: (cacheSize() / 1048576).toFixed(2), missing: missing.size, results };
+async function showStatus(results: string[], buttons: Buttons, caption?: string) {
+  const packs = await Promise.all(
+    keys.map(async (key) => ({ ...(await status(key)), ...(busy(key) ? { source: '处理中' } : {}) }))
+  );
+  const data = { packs, cache: ((await cacheSize()) / 1048576).toFixed(2), missing: missing.size, results };
   return sendCard({
     image: Pictures('materials', { data }),
     caption,
@@ -29,7 +32,7 @@ function showStatus(results: string[], buttons: Buttons, caption?: string) {
     buttons,
   });
 }
-const confirmations = new Map<string, { command: string; until: number; token: string }>();
+const confirmations = sessionMap<{ command: string; until: number; token: string }>();
 export default async () => {
   const [event] = useEvent({ selects: ['message.create', 'private.message.create'] });
   await useErrorContext(async () => {
@@ -46,7 +49,7 @@ export default async () => {
       confirmations.delete(identity);
       if (confirm[1] === '取消') return sendAtText('已取消。', { buttons: back });
       if (pending.command === '清理缓存') {
-        trimCache(true);
+        await trimCache(true);
         return sendAtText('已清理动态图片缓存。', { buttons: back });
       }
       const key = pending.command.endsWith('识梗') ? 'meme' : 'luck';
@@ -111,7 +114,7 @@ export default async () => {
       });
     }
     if (text === '素材' || text === '素材状态') {
-      const packs = { meme: status('meme'), luck: status('luck') };
+      const packs = { meme: await status('meme'), luck: await status('luck') };
       const ready = keys.filter((key) => packs[key].managed && !packs[key].damaged);
       const removable: Key[] = [];
       for (const key of keys) if (await canUninstall(key)) removable.push(key);

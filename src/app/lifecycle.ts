@@ -1,3 +1,9 @@
+import { clearSessions } from './sessions';
+import { stopCache } from '@src/infrastructure/materials/cache';
+import { finishInstalls } from '@src/infrastructure/materials/installer';
+import { initPngList, finishPngWrites } from '@src/features/uni_emotions/service';
+import { resetStorage } from '@src/infrastructure/storage/files';
+import { initMaterials } from '@src/infrastructure/materials/index';
 import { closeStores } from '@src/infrastructure/storage/sqlite';
 import { closeRenderer } from '@src/infrastructure/render/browser';
 import { getConfig } from 'alemonjs';
@@ -9,11 +15,20 @@ import { reopenLuckStore, resetExpiredTested } from '@src/features/luck/store';
 import { disposeGames } from '@src/features/meme/service';
 import Cfg from './config';
 export const lifecycle = {
-  onCreated() {
+  async onCreated() {
     reopenLuckStore();
     reopenMemeStore();
     reopenMarryStore();
-    Cfg.start();
+    try {
+      await Cfg.start();
+      await initPngList();
+      await initMaterials();
+    } catch (error) {
+      await Cfg.dispose();
+      resetStorage();
+      closeStores();
+      throw error;
+    }
     scheduleTask('reset-luck-tested', resetExpiredTested);
     const APP_NAME = pkgJson.name;
     const botConfig = getConfig();
@@ -28,8 +43,10 @@ export const lifecycle = {
 
   async onDispose() {
     cancelTask('reset-luck-tested');
+    clearSessions();
     disposeGames();
     closeStores();
-    await Promise.all([Cfg.dispose(), closeRenderer()]);
+    await Promise.all([Cfg.dispose(), closeRenderer(), stopCache(), finishInstalls(), finishPngWrites()]);
+    resetStorage();
   },
 };

@@ -48,7 +48,7 @@ export const settingActions = {
       },
       ['key', 'value']
     ),
-    (input: { parent?: string; key: string; value: string }, user) => {
+    async (input: { parent?: string; key: string; value: string }, user) => {
       requireMaster(user);
       const cfg = Cfg.description.find(
         (c) =>
@@ -57,7 +57,7 @@ export const settingActions = {
       const prop = cfg?.value.find((p) => p.prop === input.key);
       if (!cfg || !prop) throw new Error('未找到该配置项');
       const value = updateSetting(cfg.key, prop.prop, input.value);
-      Cfg.setConfig(value, [prop.prop], cfg.key);
+      await Cfg.setConfig(value, [prop.prop], cfg.key);
       return prop.prop === 'api_key' ? '已更新 AI 密钥' : `已更新 ${cfg.key}.${prop.prop} = ${String(value)}`;
     },
     'write'

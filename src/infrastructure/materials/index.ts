@@ -1,24 +1,51 @@
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, readdirSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep, relative } from 'node:path';
+import { storage } from '@src/infrastructure/storage/files';
+import { legacyFiles, absent } from '@src/infrastructure/storage/legacy';
 import { pluginInfo } from '@src/package';
+import manifests from '../../../public/materials.json' with { type: 'json' };
+import { builtin } from './builtin';
 
 export const labels = { meme: '识梗', luck: '运势' };
 export type Key = keyof typeof labels;
 export type Manifest = { key: Key; version: number; files: Record<string, { size: number; sha256: string }> };
-export const base: Record<Key, Manifest> = JSON.parse(
-  readFileSync(join(pluginInfo.PUBLIC_PATH, 'materials.json'), 'utf8')
-);
-export const root = join(pluginInfo.DATA_PATH, 'materials');
+
+export const base = manifests as Record<Key, Manifest>;
+export const oldRoot = join(pluginInfo.DATA_PATH, 'materials');
+export let root = oldRoot;
+export const missing = new Set<string>();
+export function invalidate(key: Key) {
+  for (const name of missing) if (name.startsWith(labels[key] + '/')) missing.delete(name);
+}
 export const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 export const legacy = (key: Key) =>
   join(pluginInfo.PUBLIC_PATH, 'apps', key === 'meme' ? 'geng/question' : 'luck/luckySign');
 export const installed = (key: Key) => join(root, key);
-export const missing = new Set<string>();
-const loaded = new Map<Key, Manifest>();
-export function invalidate(key: Key) {
-  loaded.delete(key);
-  for (const name of missing) if (name.startsWith(labels[key] + '/')) missing.delete(name);
+export function fileKey(path: string) {
+  return relative(storage().root, path).split(sep).join('/');
+}
+export function reader(path: string) {
+  return path.startsWith(root + sep)
+    ? { io: storage().store, path: fileKey(path) }
+    : { io: legacyFiles, path };
+}
+export async function localFile(path: string, limit: number) {
+  const { io, path: id } = reader(path);
+  const info = await io.stat(id);
+  if (!info.isFile() || info.size > limit) throw Error('素材文件异常');
+  return io.readFile(id);
+}
+
+export async function initMaterials() {
+  const files = storage();
+  await files.store.mkdir('materials');
+  root = join(files.root, 'materials');
+  for (const key of ['meme', 'luck'] as const) {
+    const dir = 'materials/' + key;
+    if (!(await files.store.exists(dir)) && (await files.store.exists(dir + '.previous'))) {
+      await files.store.rename(dir + '.previous', dir);
+    }
+  }
 }
 export function parseManifest(key: Key, raw: string): Manifest {
   if (raw.length > 160000) throw Error('清单过大');
@@ -56,26 +83,6 @@ export function same(a: Manifest, b: Manifest) {
     )
   );
 }
-export function current(key: Key, refresh = false) {
-  if (refresh) loaded.delete(key);
-  const dir = installed(key);
-  if (!existsSync(dir) && existsSync(dir + '.previous')) {
-    try {
-      renameSync(dir + '.previous', dir);
-    } catch {
-      return;
-    }
-  }
-  if (!existsSync(dir)) return;
-  if (!loaded.has(key)) {
-    try {
-      loaded.set(key, parseManifest(key, readFileSync(join(dir, 'materials.json'), 'utf8')));
-    } catch {
-      return;
-    }
-  }
-  return loaded.get(key);
-}
 export function verifyBytes(key: Key, name: string, bytes: Buffer, manifest: Manifest) {
   const expected = manifest.files[name];
   const type = bytes.toString('hex', 0, 4);
@@ -87,55 +94,96 @@ export function verifyBytes(key: Key, name: string, bytes: Buffer, manifest: Man
   )
     throw Error('素材损坏 ' + name);
 }
-export function resolveMaterial(key: Key, name: string) {
+// 旧包只读。更新时在 FileStore 建立新版本，卸载后不重复启用旧副本。
+export async function activeDir(key: Key) {
+  const { store } = storage();
+  const path = 'materials/' + key;
+  let incomplete: string | undefined;
+  if (await store.exists(path)) {
+    const names = await store.readdir(path);
+    if (names.some((n) => !['files', 'alternate', '.cheese'].includes(n))) return installed(key);
+    // 首次安装在写图片前先标记归属。未发布清单时继续使用旧包。
+    if (names.includes('.cheese')) incomplete = installed(key);
+  }
+  if (root === oldRoot || (await store.exists(path + '.retired'))) return incomplete;
+  const old = join(oldRoot, key);
+  if (await legacyFiles.exists(old)) return old;
+  if (await legacyFiles.exists(old + '.previous')) return old + '.previous';
+  return incomplete;
+}
+
+export async function current(key: Key, dir: string) {
+  const raw = (await localFile(join(dir, 'materials.json'), 160000)).toString();
+  const manifest = parseManifest(key, raw);
+  const slot = JSON.parse(raw).slot === 'alternate' ? 'alternate' : 'files';
+  return { manifest, slot, folder: join(dir, slot) };
+}
+
+async function namesAt(dir: string) {
+  const { io, path } = reader(dir);
+  return (await io.readdir(path).catch(absent)) ?? [];
+}
+
+export async function originals(key: Key) {
+  const names = new Set(key === 'meme' ? builtin.keys() : []);
+  for (const name of await namesAt(legacy(key))) names.add(name);
+  return [...names].filter((name) => Object.hasOwn(base[key].files, name));
+}
+
+export async function original(key: Key, name: string) {
+  const path = join(legacy(key), name);
+  const bytes =
+    (key === 'meme' ? builtin.get(name) : undefined) ?? (await localFile(path, base[key].files[name].size));
+  verifyBytes(key, name, bytes, base[key]);
+  return { path, bytes };
+}
+
+// 每次选题只读一次清单。读取、校验和发送共用同一份字节。
+export async function catalogue(key: Key) {
+  const dir = await activeDir(key);
+  const pack = dir ? await current(key, dir).catch(() => undefined) : undefined;
+  const names = new Set(await originals(key));
+  const installedNames = new Set(pack ? await namesAt(pack.folder) : []);
+  for (const name of installedNames) if (Object.hasOwn(base[key].files, name)) names.add(name);
+  const damaged =
+    !!dir &&
+    (!pack ||
+      Object.keys(pack.manifest.files).some(
+        (name) => !installedNames.has(name) || missing.has(labels[key] + '/' + name)
+      ));
+  return { pack, damaged, names: [...names] };
+}
+export async function resolveMaterial(
+  key: Key,
+  name: string,
+  source?: Awaited<ReturnType<typeof catalogue>>
+) {
   if (!Object.hasOwn(base[key].files, name)) return;
-  const m = current(key);
-  const id = labels[key] + '/' + name;
-  const paths: [string, Manifest][] = [];
-  if (m) paths.push([join(installed(key), 'files', name), m]);
-  paths.push([join(legacy(key), name), base[key]]);
-  for (const [path, pack] of paths) {
+  const { pack, names } = source ?? (await catalogue(key));
+  const tag = labels[key] + '/' + name;
+  if (pack) {
     try {
-      const file = lstatSync(path);
-      if (!file.isFile() || file.size !== pack.files[name].size) continue;
-      verifyBytes(key, name, readFileSync(path), pack);
-      missing.delete(id);
-      return path;
+      const path = join(pack.folder, name);
+      const bytes = await localFile(path, pack.manifest.files[name].size);
+      verifyBytes(key, name, bytes, pack.manifest);
+      missing.delete(tag);
+      return { path, bytes };
     } catch {
-      continue;
+      missing.add(tag);
     }
   }
-  if (m || key === 'meme' || existsSync(join(legacy(key), name))) missing.add(id);
+  try {
+    const data = await original(key, name);
+    if (!pack) missing.delete(tag);
+    return data;
+  } catch {
+    if (pack || key === 'meme' || names.includes(name)) missing.add(tag);
+  }
 }
-export function available(key: Key) {
-  const names = new Set<string>();
-  for (const path of [legacy(key), ...(current(key) ? [join(installed(key), 'files')] : [])]) {
-    try {
-      for (const name of readdirSync(path)) if (Object.hasOwn(base[key].files, name)) names.add(name);
-    } catch {
-      continue;
-    }
-  }
-  return [...names];
-}
-export function status(key: Key) {
-  const m = current(key, true);
-  let damaged = !m && existsSync(installed(key));
-  if (m) {
-    try {
-      const files = new Set(
-        readdirSync(join(installed(key), 'files'), { withFileTypes: true })
-          .filter((entry) => entry.isFile())
-          .map((entry) => entry.name)
-      );
-      damaged = Object.keys(m.files).some(
-        (name) => !files.has(name) || missing.has(labels[key] + '/' + name)
-      );
-    } catch {
-      damaged = true;
-    }
-  }
-  const count = available(key).length;
+export async function status(key: Key) {
+  const { pack, names, damaged } = await catalogue(key);
+  const m: Manifest | undefined = pack?.manifest;
+  const count = names.length;
   const total = Object.keys(base[key].files).length;
   const source = damaged
     ? '需要修复'

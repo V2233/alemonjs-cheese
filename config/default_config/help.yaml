@@ -93,7 +93,7 @@ custom: # 自定义帮助不会被版本更新覆盖，你可以按照格式更�
   desc: 自定义描述 # 顶部标题栏描述文字
   width: '530px' # 帮助图宽度，不填则使用全局宽度
   logo: 底部版权文字更改
-  logo_img: '' # 右上角logo图片,填写图片名称如logo.png并放到alemonjs/data/@cheese目录下
+  logo_img: '' # 右上角logo图片,填写图片名称如logo.png并放到插件 FileStore 根目录
   list: # 分组
     - title: '自定义帮助' #分组标题
       desc: ''

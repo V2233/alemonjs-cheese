@@ -5,12 +5,11 @@ import { marriageButtons } from '@src/features/marry/ui/tips';
 import { useErrorContext } from '@src/infrastructure/platform/error';
 import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
-import { pluginInfo } from '@src/package';
+import logo from '../../../public/cheese.png';
 import Cfg from '@src/app/config';
 import { useEvent } from 'alemonjs';
-import { readFileSync } from 'fs';
+import { helpLogo, storage } from '@src/infrastructure/storage/files';
 import YAML from 'yaml';
-import { join, resolve } from 'path';
 
 type HelpGroup = { title: string; desc?: string; list: { label: string; desc: string }[] };
 function customPages(groups: HelpGroup[]) {
@@ -49,7 +48,7 @@ export default async () => {
       if (!data || typeof data !== 'object' || Array.isArray(data))
         throw new Error('帮助配置必须为 YAML 对象');
       if (data.custom?.reg) new RegExp(data.custom.reg);
-      Cfg.setYamlAll('help', data);
+      await Cfg.setYamlAll('help', data);
       previewCustom = !!data.custom;
     }
     const help = Cfg.getConfig('help');
@@ -165,7 +164,7 @@ export default async () => {
             ? [navigation.slice(0, 3), navigation.slice(3), ...edit]
             : home;
       let logoImg = help?.custom?.logo_img as string;
-      if (custom && logoImg && !logoImg.startsWith('http')) logoImg = resolve(pluginInfo.DATA_PATH, logoImg);
+      if (custom && logoImg) logoImg = (await helpLogo(logoImg)) ?? '';
       const list = [...((custom ? help.custom?.list : help.default) ?? [])];
       if (enabled && !custom && !list.some((group) => group.title === '合成头像')) {
         list.push({
@@ -205,7 +204,7 @@ export default async () => {
             title: category ? '奶酪帮助 · ' + category : '奶酪帮助',
             desc: 'Cheese Menu',
             list: visible,
-            logo_img: resolve(pluginInfo.PUBLIC_PATH, 'cheese.png'),
+            logo_img: logo,
           };
       await sendCard({
         image: Pictures('help', {
@@ -229,9 +228,9 @@ export default async () => {
     }
 
     if (configCommand) {
-      const yamlPath = join(pluginInfo.DATA_PATH, 'config', 'help.yaml');
+      const yaml = await storage().store.readFile('config/help.yaml', 'utf8');
       const pages = [''];
-      for (const line of readFileSync(yamlPath, 'utf-8').split(/(?<=\n)/)) {
+      for (const line of yaml.split(/(?<=\n)/)) {
         for (const part of line.match(/[\s\S]{1,800}/gu) ?? []) {
           if (pages.at(-1) && pages.at(-1).length + part.length > 800) pages.push('');
           pages[pages.length - 1] += part;

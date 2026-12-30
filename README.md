@@ -36,4 +36,6 @@ apps:
 | 需要配置 | Web 管理页需要宿主端口。Expose 需要授权。头像合成默认暂停，启用后依赖外部图库 |
 | 未开放 | AI 应答、职业、商店、经济系统、子女玩法。保留的配置或数据表不代表这些玩法已开放 |
 
-升级时保留机器人原工作目录下的 `.data/alemonjs-cheese/`。请先阅读[数据与升级说明](docs/admin.md#数据与升级)。
+基础玩法无需额外部署数据库服务。玩家数据仍在 `.data/alemonjs-cheese/` 的三个 SQLite 库中。配置、素材索引、新装素材包和动态图片缓存通过 `@alemonjs/db` 的 FileStore 管理，默认目录为 `data/files/alemonjs-cheese/`。
+
+升级时请保留原目录，首次启动会读取旧配置和索引。备份范围和自定义目录见[数据与升级说明](docs/admin.md#数据与升级)。
