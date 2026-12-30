@@ -2,7 +2,7 @@ import { downloadImage as download } from '@src/infrastructure/materials/cache';
 import { randomUUID } from 'node:crypto';
 import { numberButtons, type Button, type Buttons } from '@src/infrastructure/platform/buttonLayout';
 import Cfg from '@src/app/config';
-import { cacheMask, pngsList, reqPngList, savePngList } from '@src/features/uni_emotions/service';
+import { cacheMask, reqPngList, savePngList } from '@src/features/uni_emotions/service';
 import { useErrorContext } from '@src/infrastructure/platform/error';
 import { sendCard, sendAtText } from '@src/infrastructure/platform/send';
 import { Pictures } from '@src/infrastructure/render/index';
@@ -22,8 +22,16 @@ const tools: Buttons = [
 ];
 const pageSize = 15;
 const pendingSearches = new Map<string, symbol>();
-let mixBlendMode = 'overlay';
-function showModes(page: number) {
+const modes = new Map<string, string>();
+const sessionLimit = 256;
+
+function remember<T>(records: Map<string, T>, key: string, value: T) {
+  records.delete(key);
+  if (records.size >= sessionLimit) records.delete(records.keys().next().value!);
+  records.set(key, value);
+}
+
+function showModes(page: number, mixBlendMode: string) {
   if (page < 1 || page > modePages)
     return sendAtText(`混合模式共 ${modePages} 页，请选择有效页码。`, {
       buttons: [
@@ -75,6 +83,8 @@ export default async () => {
       event.current.UserId,
     ]);
     const last = searches.get(key);
+    // 在下载图片前固定本次合成使用的模式。
+    const mixBlendMode = modes.get(key) ?? 'overlay';
     const shortcut = /^[#/]?第[1-9]\d*页$/.test(text);
     const enabled = Cfg.getConfig('composite_img').enabled === true;
     if (shortcut && (!enabled || !last)) return next();
@@ -108,9 +118,7 @@ export default async () => {
       if (!list.length) return sendAtText('没有更多图片了，换个关键词试试。', { buttons: tools });
       savePngList(result);
       const token = randomUUID();
-      searches.delete(key);
-      if (searches.size >= 256) searches.delete(searches.keys().next().value!);
-      searches.set(key, { list, token, page, keyword });
+      remember(searches, key, { list, token, page, keyword });
       const nav = numberButtons(list.length, (i) => `获取图片${i} @${token}`);
       nav.push([]);
       if (page > 0) nav.at(-1)!.push(['上一页', `搜索图片翻页${page - 1} @${token}`]);
@@ -134,11 +142,11 @@ export default async () => {
     }
     if (/混合模式(.*)/.test(text)) {
       const browse = text.match(/混合模式(?:\s*第(\d+)页)?$/);
-      if (browse) return showModes(Number(browse[1] ?? 1));
+      if (browse) return showModes(Number(browse[1] ?? 1), mixBlendMode);
       const id = Number(text.replace(/.*混合模式/, ''));
       if (!Number.isInteger(id) || id < 1 || id > mixMode.length)
         return sendAtText(`请选择 1 到 ${mixMode.length} 号混合模式。`, { buttons: tools });
-      mixBlendMode = mixMode[id - 1].name;
+      remember(modes, key, mixMode[id - 1].name);
       return sendAtText(`混合模式已更改为【${mixMode[id - 1].desc}】`, {
         buttons: [
           [
@@ -182,9 +190,10 @@ export default async () => {
     const match = text.match(/(获取图片|合成头像)(\d+)/);
     if (!match) return;
     const id = Number(match[2]);
-    const url = last ? last.list[id]?.url : pngsList[id]?.largeUrl;
-    if (!url) return sendAtText('请先发送 /搜索图片 关键词，并使用列表中的序号。', { buttons: tools });
-    const suffix = last ? ' @' + last.token : '';
+    const url = last?.list[id]?.url;
+    if (!last || !url)
+      return sendAtText('请先发送 /搜索图片 关键词，并使用列表中的序号。', { buttons: tools });
+    const suffix = ' @' + last.token;
     const preview = match[1] === '获取图片';
     const [mention] = useMention(event.current);
     const botSelf = await mention.findOne({ IsBot: false });

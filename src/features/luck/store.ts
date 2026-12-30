@@ -78,6 +78,13 @@ function prepareStatements() {
   const stmtResetAllTested = db.prepare(`--sql
   UPDATE luck_users SET is_tested = 0, updated_at = ?  
 `);
+  const stmtResetExpired = db.prepare(`--sql
+  UPDATE luck_users SET is_tested = 0, updated_at = ?
+  WHERE is_tested = 1 AND NOT EXISTS (
+    SELECT 1 FROM luck_history
+    WHERE user_id = luck_users.user_id AND ts >= ?
+  )
+`);
   const stmtGetAllUserIds = db.prepare(`--sql
   SELECT user_id FROM luck_users
 `);
@@ -94,6 +101,7 @@ function prepareStatements() {
     stmtInsertHistory,
     stmtDeleteHistoryBefore,
     stmtResetAllTested,
+    stmtResetExpired,
     stmtGetAllUserIds,
     stmtGetRankInGroup,
   };
@@ -113,10 +121,14 @@ export function getUser(userId: string): LuckUser | null {
   if (!row) return null;
 
   const history = statements.stmtGetHistory.all(userId) as IUserLuckHistory[];
+  // 零点停机时可能错过每日重置。与定时任务一致，按本机日期判断。
+  const last = history.at(-1);
+  const testedToday =
+    !!row.is_tested && !!last && new Date(last.ts).toDateString() === new Date().toDateString();
   return {
     userId: row.user_id,
     debris: row.debris,
-    isTested: !!row.is_tested,
+    isTested: testedToday,
     curseNums: row.curse_nums ?? 0,
     blessNums: row.bless_nums ?? 0,
     list: history,
@@ -180,7 +192,14 @@ export function replaceLastHistory(userId: string, luckId: number, ts: number): 
   }
 }
 
-/** 每日刷新：重置所有用户的 isTested */
+// 每日任务可能比零点晚几秒。保留今天已经抽签的用户，避免重复发奖。
+export function resetExpiredTested(): void {
+  const now = Date.now();
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  statements.stmtResetExpired.run(now, midnight);
+}
+
+/** 主人手动刷新时重置全部用户。 */
 export function resetAllTested(): void {
   statements.stmtResetAllTested.run(Date.now());
 }

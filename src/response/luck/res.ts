@@ -141,23 +141,16 @@ export default async () => {
       let luckList = fortuneList;
 
       const last = user.list.at(-1);
-      if (
-        last &&
-        !fortuneList[last.id] &&
-        (user.isTested || reroll) &&
-        !/祝福|诅咒/.test(event.current.MessageText)
-      ) {
+      if (reroll && (!user.isTested || !last)) {
+        await sendAtText('请先发送 /今日运势 抽取今天的签，再尝试改命。', { buttons: [overview] });
+        return;
+      }
+      if (last && !fortuneList[last.id] && user.isTested && !/祝福|诅咒/.test(event.current.MessageText)) {
         await sendAtText('最近一次签号已失效，请联系机器人主人检查运势数据。', { buttons: [overview] });
         return;
       }
       // 逆天改命
       if (reroll) {
-        if (!user.list.length) {
-          await sendAtText('你还没看今天的运势呢，改什么命啊o(≧▽≦o)', {
-            buttons: [overview],
-          });
-          return;
-        }
         if (atUser) {
           await sendAtText('哼~你还想帮别人改命？', {
             buttons: [[['逆天改命', '逆天改命', 'input']]],

@@ -348,8 +348,8 @@ test('奶酪插件隔离回归', async (t) => {
     });
     let auditedMessages = 0,
       auditedCommands = 0;
-    async function reply(text) {
-      const result = await app.dispatch(event(text));
+    async function reply(text, overrides = {}) {
+      const result = await app.dispatch(Object.assign(event(text), overrides));
       assert.deepEqual(result.errors, []);
       const commands = result.messages.flatMap((m) => m.commands);
       for (const command of commands) assert.match(command, /^\/(?![\/#])[^\s]/, text);
@@ -369,6 +369,123 @@ test('奶酪插件隔离回归', async (t) => {
       }
       return { commands, types, text: result.messages.map((m) => m.text).join('') };
     }
+    await t.test('跨天改命拒绝使用昨日五星或七星，不扣碎片、不修改记录', async () => {
+      const { fortuneList } = await import('../lib/features/luck/rules.js');
+      const id = 'reroll-test';
+      luck.ensureUser(id);
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      for (const stars of [5, 7]) {
+        luck.replaceLastHistory(id, fortuneList.find((sign) => sign.stars === stars).id, yesterday.getTime());
+        luck.saveUser({ ...luck.getUser(id), debris: 12, isTested: true });
+        luck.resetAllTested();
+        for (const tested of [false, true]) {
+          if (tested) luck.saveUser({ ...luck.getUser(id), isTested: true });
+          const before = luck.getUser(id);
+          const denied = await reply('/逆天改命', { UserId: id });
+          assert.match(denied.text, /还没看今天|先.*今日运势/);
+          assert.ok(denied.commands.includes('/今日运势'));
+          assert.deepEqual(luck.getUser(id), before);
+        }
+      }
+      await reply('/今日运势', { UserId: id });
+      assert.equal(luck.getUser(id).list.length, 2);
+    });
+    await t.test('混合模式按平台、机器人、群和用户隔离', async () => {
+      const { Playwright } = await import('jsxp');
+      const render = Playwright.prototype.render;
+      const enabled = cfg.getConfig('composite_img').enabled === true;
+      cfg.setConfig(true, ['enabled'], 'composite_img');
+      const a = { UserId: 'mode-a', GuildId: 'mode-group' };
+      const others = [
+        { ...a, UserId: 'mode-b' },
+        { ...a, GuildId: 'other-group' },
+        { ...a, BotId: 'other-bot' },
+        { ...a, Platform: 'other-platform' },
+      ];
+      try {
+        Playwright.prototype.render = async () => {
+          throw Error('模拟模式卡片降级');
+        };
+        await reply('/混合模式2', a);
+        for (const other of others.slice(0, 3)) {
+          await reply('/混合模式7', other);
+          assert.match((await reply('/混合模式第2页', other)).text, /当前 7 · 颜色减淡/);
+          assert.match((await reply('/混合模式', a)).text, /当前 2 · 正片叠底/);
+        }
+        await app.dispatch(Object.assign(event('/混合模式7'), others[3]));
+        assert.match((await reply('/混合模式', a)).text, /当前 2 · 正片叠底/);
+      } finally {
+        Playwright.prototype.render = render;
+        cfg.setConfig(enabled, ['enabled'], 'composite_img');
+      }
+    });
+    await t.test('手输预览和合成指令不能读取其他群或用户的最近搜索', async () => {
+      const enabled = cfg.getConfig('composite_img').enabled === true;
+      cfg.setConfig(true, ['enabled'], 'composite_img');
+      const original = globalThis.fetch;
+      const image = await readFile(new URL('../public/apps/geng/question/0.png', import.meta.url));
+      const a = { UserId: 'search-a', GuildId: 'search-room' };
+      try {
+        globalThis.fetch = async (url) =>
+          String(url).startsWith('https://api.soutushenqi.com/')
+            ? Response.json({
+                code: 200,
+                data: [
+                  {
+                    largeUrl: 'data:image/png;base64,' + image.toString('base64'),
+                    tagList: 'test',
+                    detailInfo: 'test',
+                  },
+                ],
+              })
+            : new Response(image, { headers: { 'content-type': 'image/png' } });
+        const list = await reply('/搜索图片 星星', a);
+        assert.ok((await reply('/获取图片0', a)).types.includes('Image'));
+        for (const other of [
+          { ...a, UserId: 'search-b' },
+          { ...a, GuildId: 'other-room' },
+          { ...a, BotId: 'another-bot' },
+        ]) {
+          assert.match((await reply(list.commands[0], other)).text, /已更新/);
+          for (const command of ['/获取图片0', '合成头像0']) {
+            const denied = await reply(command, other);
+            assert.match(denied.text, /请先发送/);
+            assert.ok(!denied.types.includes('Image'));
+          }
+        }
+      } finally {
+        globalThis.fetch = original;
+        cfg.setConfig(enabled, ['enabled'], 'composite_img');
+      }
+    });
+    await t.test('旧取消按钮不会取消新操作，手动取消仍可用', async () => {
+      const old = await reply('/奶酪卸载素材 识梗');
+      const current = await reply('/奶酪清理缓存');
+      assert.match((await reply(old.commands[1])).text, /失效/);
+      assert.match((await reply(current.commands[0])).text, /已清理/);
+    });
+    await t.test('升级前无编号取消按钮不能直接取消新请求，二次取消也绑定原操作', async () => {
+      const current = await reply('/奶酪清理缓存');
+      const legacy = await reply('/奶酪取消素材操作');
+      assert.match((await reply(current.commands[0])).text, /已清理/);
+      assert.match(legacy.text, /清理缓存/);
+      assert.equal(legacy.commands[0], current.commands[1]);
+      const newer = await reply('/奶酪清理缓存');
+      assert.match((await reply(legacy.commands[0])).text, /失效/);
+      assert.match((await reply(newer.commands[0])).text, /已清理/);
+    });
+    await t.test('手动取消先核对待办，支持旧前缀和原会话限制', async () => {
+      assert.match((await reply('奶酪取消素材操作')).text, /没有待取消/);
+      const manual = await reply('/奶酪卸载素材 运势');
+      assert.match((await reply('/奶酪取消素材操作', { GuildId: 'another-room' })).text, /没有待取消/);
+      const prompt = await reply('#奶酪取消素材操作');
+      assert.match(prompt.text, /卸载素材 运势/);
+      assert.equal(prompt.commands[0], manual.commands[1]);
+      assert.match((await reply(prompt.commands[0])).text, /已取消/);
+      assert.match((await reply(manual.commands[0])).text, /失效/);
+      assert.match((await reply(manual.commands[1])).text, /失效/);
+    });
     await t.test('素材管理校验主人，清理和卸载使用一次性确认，取消不生效', async () => {
       const guest = event('/奶酪安装素材 全部');
       guest.IsMaster = false;
@@ -882,6 +999,15 @@ test('奶酪插件隔离回归', async (t) => {
           await call('set_meme_degree', { degree: '简单' });
         }
       });
+    await t.test('无编号取消不延长原操作的有效期', async (t) => {
+      t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+      await reply('/奶酪清理缓存');
+      t.mock.timers.tick(59000);
+      const prompt = await reply('/奶酪取消素材操作');
+      t.mock.timers.tick(1000);
+      assert.match((await reply(prompt.commands[0])).text, /失效/);
+      assert.match((await reply('/奶酪取消素材操作')).text, /没有待取消/);
+    });
     await t.test('同进程卸载后再次挂载，恢复三库与配置', async () => {
       await call('start_meme');
       await app.unmount('alemonjs-cheese');
@@ -896,6 +1022,37 @@ test('奶酪插件隔离回归', async (t) => {
       assert.equal(cfg.getConfig('ai').api_key, 'isolated-test-value');
       assert.equal((await call('get_my_partner')).data.partnerId, 'bob');
       assert.equal((await call('start_meme')).data.choices.length, 4);
+    });
+    await t.test('跨零点先抽签再触发每日任务，不重复领奖或追加记录', async (t) => {
+      const { drawLuck } = await import('../lib/features/luck/service.js');
+      const { fortuneList } = await import('../lib/features/luck/rules.js');
+      const candidates = fortuneList.filter((sign) => sign.stars === 3);
+      await app.unmount('alemonjs-cheese');
+      t.mock.timers.enable({
+        apis: ['Date', 'setInterval'],
+        now: new Date(2026, 11, 29, 23, 59, 55).getTime(),
+      });
+      await app.mount(plugin, {}, 'alemonjs-cheese');
+      const id = 'early-draw';
+      const draw = (user) => drawLuck(luck.ensureUser(user), candidates);
+      draw('yesterday-only');
+      draw(id);
+      assert.equal(luck.getUser(id).debris, 4);
+      t.mock.timers.tick(6000); // 00:00:01
+      draw(id);
+      assert.equal(luck.getUser(id).debris, 8);
+      t.mock.timers.tick(4000); // 00:00:05 第一次心跳
+      const tested = luck.getUser(id).isTested;
+      t.mock.timers.tick(1000); // 00:00:06
+      const again = draw(id);
+      const user = luck.getUser(id);
+      assert.deepEqual([tested, again.addDebris, user.debris, user.list.length], [true, 0, 8, 2]);
+      assert.equal(
+        luck.db.prepare('SELECT is_tested FROM luck_users WHERE user_id = ?').get('yesterday-only').is_tested,
+        0
+      );
+      await reply('/刷新运势');
+      assert.equal(luck.getUser(id).isTested, false);
     });
   } finally {
     await app.dispose();

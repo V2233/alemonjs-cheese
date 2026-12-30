@@ -1,10 +1,8 @@
 import { pluginInfo } from '@src/package';
 import { join } from 'node:path';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 const maskDataPath = join(pluginInfo.DATA_PATH, 'maskDB.json');
 if (!existsSync(maskDataPath)) writeFileSync(maskDataPath, JSON.stringify([]), 'utf-8');
-
-export let pngsList: Array<any> = JSON.parse(readFileSync(maskDataPath, 'utf8'));
 
 /**
  * 获取png列表
@@ -42,10 +40,9 @@ export const reqPngList = async (keyword = '星星', pageNo = 0, pageSize = 10) 
   return result.code == 200 && Array.isArray(result.data) ? result.data : [];
 };
 
-// 仅在调用方确认结果仍属于最新搜索后更新旧版索引。
-export function savePngList(list: typeof pngsList) {
-  pngsList = list;
-  writeFileSync(maskDataPath, JSON.stringify(pngsList), 'utf8');
+// 保留旧版索引文件格式。文件没有用户归属，不能用于会话查询。
+export function savePngList(list: readonly unknown[]) {
+  writeFileSync(maskDataPath, JSON.stringify(list), 'utf8');
 }
 
 export async function cacheMask(buffer: Buffer) {

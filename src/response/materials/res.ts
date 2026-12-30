@@ -37,12 +37,13 @@ export default async () => {
       return sendAtText('仅机器人主人可以管理素材。', { buttons: [[['素材帮助', '/奶酪帮助 素材']]] });
     const text = e.MessageText.replace(/^[#/]?奶酪/, '').trim();
     const identity = JSON.stringify([e.Platform, e.BotId, e.GuildId, e.UserId]);
-    const confirm = text.match(/^确认素材操作 ([a-f0-9-]+)$/);
+    const confirm = text.match(/^(确认|取消)素材操作 ([a-f0-9-]+)$/);
     if (confirm) {
       const pending = confirmations.get(identity);
-      if (!pending || pending.until < Date.now() || pending.token !== confirm[1])
+      if (!pending || pending.until <= Date.now() || pending.token !== confirm[2])
         return sendAtText('确认已失效，请重新发起。', { buttons: back });
       confirmations.delete(identity);
+      if (confirm[1] === '取消') return sendAtText('已取消。', { buttons: back });
       if (pending.command === '清理缓存') {
         trimCache(true);
         return sendAtText('已清理动态图片缓存。', { buttons: back });
@@ -63,15 +64,27 @@ export default async () => {
           buttons: [
             [
               ['确认', '/奶酪确认素材操作 ' + token, 'input'],
-              ['取消', '/奶酪取消素材操作'],
+              ['取消', '/奶酪取消素材操作 ' + token],
             ],
           ],
         }
       );
     }
     if (text === '取消素材操作') {
-      confirmations.delete(identity);
-      return sendAtText('已取消。', { buttons: back });
+      // 旧版按钮和手动输入使用同一条无编号指令，不能据此直接取消当前请求。
+      const pending = confirmations.get(identity);
+      if (!pending || pending.until <= Date.now()) {
+        confirmations.delete(identity);
+        return sendAtText('没有待取消的素材操作。', { buttons: back });
+      }
+      return sendAtText(`要取消「/奶酪${pending.command}」吗？\n请核对操作后再确认取消，原有效期不变。`, {
+        buttons: [
+          [
+            ['确认取消', '/奶酪取消素材操作 ' + pending.token],
+            ['素材状态', '/奶酪素材'],
+          ],
+        ],
+      });
     }
     if (text === '缺失素材') {
       const list = [...missing];

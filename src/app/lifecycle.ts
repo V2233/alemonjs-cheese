@@ -5,7 +5,7 @@ import pkgJson from '../../package.json';
 import { cancelTask, scheduleTask } from './tasks';
 import { reopenMarryStore } from '@src/features/marry/service/marriage';
 import { reopenMemeStore } from '@src/features/meme/store';
-import { reopenLuckStore, resetAllTested } from '@src/features/luck/store';
+import { reopenLuckStore, resetExpiredTested } from '@src/features/luck/store';
 import { disposeGames } from '@src/features/meme/service';
 import Cfg from './config';
 export const lifecycle = {
@@ -14,7 +14,7 @@ export const lifecycle = {
     reopenMemeStore();
     reopenMarryStore();
     Cfg.start();
-    scheduleTask('reset-luck-tested', resetAllTested);
+    scheduleTask('reset-luck-tested', resetExpiredTested);
     const APP_NAME = pkgJson.name;
     const botConfig = getConfig();
     logger.info(
