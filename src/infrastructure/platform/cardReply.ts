@@ -99,19 +99,28 @@ export async function deliverCard(card: Card, user: string, qq: boolean, send: (
   }
   if (!active()) return;
   const hasImage = !!image?.length;
-  const text = hasImage ? (card.caption ?? '') : card.fallback;
+  const fallback =
+    card.caption && !card.fallback.includes(card.caption)
+      ? card.caption + '\n' + card.fallback
+      : card.fallback;
+  const text = hasImage ? (card.caption ?? '') : fallback;
   const results = await send(buildReply(user, qq, text, card, hasImage ? image : undefined));
   // 只有明确未投递才降级，超时或不明回执不重发。
   if (!active() || !rejected(results)) return results;
   if (qq && hasImage) {
-    if (results[0].media?.reason === 'MESSAGE_COMBINATION_UNSUPPORTED') {
+    if (
+      ['MESSAGE_COMBINATION_UNSUPPORTED', 'MEDIA_QUOTA_EXCEEDED', 'MEDIA_USAGE_UNSUPPORTED'].includes(
+        results[0].media?.reason ?? ''
+      )
+    ) {
       // 平台明确拒绝组合时仍保留原图，操作改为文字提示。
-      return send(buildReply(user, false, text, card, image));
+      const plain = await send(buildReply(user, false, text, card, image));
+      if (!active() || !rejected(plain)) return plain;
     }
-    const retry = await send(buildReply(user, true, card.fallback, card));
+    const retry = await send(buildReply(user, true, fallback, card));
     if (!active() || !rejected(retry)) return retry;
   }
-  if (qq || hasImage) return send(buildReply(user, false, card.fallback, card));
+  if (qq || hasImage) return send(buildReply(user, false, fallback, card));
   return results;
 }
 export const sendAtText = (text: string, options?: Options) => sendCard({ fallback: text, ...options });

@@ -48,3 +48,12 @@ test('按钮统一斜杠前缀，保留输入模式、参数和外部链接', ()
   );
   assert.equal(rows.flat()[2][2], 'input');
 });
+
+test('长标签重新排版后每行至多八字，保留指令顺序和输入模式', () => {
+  const items = Array.from({ length: 25 }, (_, i) => ['管理选项' + i, '/奶酪设置 ' + i, 'input']);
+  const rows = buttonLayout([items]);
+  assert.equal(rows.length, 5);
+  for (const row of rows) assert.ok(row.reduce((sum, [label]) => sum + Array.from(label).length, 0) <= 8);
+  assert.equal(new Set(rows.flat().map(([label]) => label)).size, items.length);
+  assert.deepEqual(rows.flat().map(([, ...rest]) => rest), items.map(([, ...rest]) => rest));
+});

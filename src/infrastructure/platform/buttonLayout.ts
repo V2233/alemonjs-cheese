@@ -30,13 +30,7 @@ export function buttonLayout(groups: Buttons) {
       width += size;
     }
   }
-  if (rows.length <= 5) return rows;
-  const all = rows.flat();
-  if (all.length > 25) throw new RangeError('按钮超过 25 个，请分页');
-  const columns = Math.ceil(all.length / 5);
-  return Array.from({ length: Math.ceil(all.length / columns) }, (_, i) =>
-    all.slice(i * columns, (i + 1) * columns)
-  );
+  return fitRows(rows);
 }
 
 export function pageButtons(command: string, page: number, pages: number): Button[] {
@@ -55,4 +49,30 @@ export function numberButtons(count: number, command: (index: number) => string)
     rows.at(-1)!.push([String(i), command(i)]);
   }
   return rows;
+}
+
+// 保留业务分组和指令参数。超过五行才重新分列，压缩时为同名按钮保留编号。
+function fitRows(rows: Button[][]): Button[][] {
+  const all = rows.flat();
+  if (all.length > 25) throw new RangeError('按钮超过 25 个，请分页');
+  const columns = Math.ceil(all.length / 5);
+  const groups =
+    rows.length <= 5
+      ? rows
+      : Array.from({ length: 5 }, (_, i) => all.slice(i * columns, (i + 1) * columns)).filter(
+          (row) => row.length
+        );
+  const used = new Set<string>();
+  return groups.map((row) => {
+    const sizes = row.map(([name]) => Array.from(name).length);
+    while (sizes.reduce((sum, n) => sum + n, 0) > 8) sizes[sizes.indexOf(Math.max(...sizes))]--;
+    return row.map(([name, ...rest], i) => {
+      const chars = Array.from(name);
+      let label = chars.slice(0, sizes[i]).join('');
+      for (let n = 0; used.has(label); n++)
+        label = chars.slice(0, sizes[i] - 1).join('') + '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳㉑㉒㉓㉔㉕'[n];
+      used.add(label);
+      return [label, ...rest] as Button;
+    });
+  });
 }
