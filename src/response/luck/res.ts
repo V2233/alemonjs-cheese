@@ -20,15 +20,15 @@ import LuckHandler from '@src/features/luck/handler';
 
 const gifts: Button[] = [
   ['祝福@', '祝福', 'input'],
-  ['诅咒@', '诅咒', 'input'],
+  ['诅咒@', '诅咒', 'input']
 ];
 const overview: Button[] = [
   ['今日运势', '今日运势'],
-  ['财富榜', '运势财富榜'],
+  ['财富榜', '运势财富榜']
 ];
 export default async () => {
   const [event, next] = useEvent({
-    selects: ['message.create', 'private.message.create'],
+    selects: ['message.create', 'private.message.create']
   });
   if (!event.match.selects) {
     next();
@@ -42,7 +42,7 @@ export default async () => {
     }
 
     // 手动刷新
-    if (/^(\/|#)?刷新运势$/.test(event.current.MessageText) && event.current.IsMaster) {
+    if (/^(\/)刷新运势$/.test(event.current.MessageText) && event.current.IsMaster) {
       resetAllTested();
       await sendAtText('刷新成功！', { buttons: [overview] });
       next();
@@ -50,7 +50,7 @@ export default async () => {
     }
 
     // ============ 运势财富榜 ============
-    if (/^(\/|#)?运势财富榜(.*)/.test(event.current.MessageText)) {
+    if (/^(\/)运势财富榜(.*)/.test(event.current.MessageText)) {
       if (!event.current.GuildId) {
         await sendAtText('仅在群聊可用！', { buttons: [[['运势帮助', '/奶酪帮助 运势']]] });
         return;
@@ -66,7 +66,7 @@ export default async () => {
       const groupUserIds = Object.keys(members);
       const rankRows = getGroupRank(groupUserIds);
 
-      const groupPlayers = rankRows.map((row) => {
+      const groupPlayers = rankRows.map(row => {
         const user = getUser(row.userId)!; // 已在 user 表中，必然存在
         let starCount: number;
         if (user.isTested) {
@@ -82,7 +82,7 @@ export default async () => {
           nick: members[row.userId]?.username || row.userId,
           isTested: user.isTested,
           luckyStar: LuckHandler.luckyStar(starCount),
-          luckColor: LuckHandler.starsColor(starCount),
+          luckColor: LuckHandler.starsColor(starCount)
         };
       });
 
@@ -93,9 +93,9 @@ export default async () => {
           buttons: [
             [
               ['第一页', '运势财富榜1'],
-              ['我的排名', '运势财富榜'],
-            ],
-          ],
+              ['我的排名', '运势财富榜']
+            ]
+          ]
         });
         return;
       }
@@ -107,15 +107,15 @@ export default async () => {
           '运势财富榜',
           currentPage,
           sliceNum,
-          list.map((r) => `${r.nick || r.playerId} · ${r.debris} 碎片`)
+          list.map(r => `${r.nick || r.playerId} · ${r.debris} 碎片`)
         ),
         buttons: [
           pageButtons('运势财富榜', currentPage, Math.ceil(playerSum / sliceNum)),
           [
             ['今日运势', '今日运势'],
-            ['历史运势', '历史运势'],
-          ],
-        ],
+            ['历史运势', '历史运势']
+          ]
+        ]
       });
       return;
     }
@@ -135,7 +135,7 @@ export default async () => {
     const luckHandler = new LuckHandler(strUser);
 
     // ============ 今日运势 ============
-    if (/^(\/|#)?(今日运势|运气|祝福|诅咒|逆天改命)$/.test(event.current.MessageText)) {
+    if (/^(\/)(今日运势|运气|祝福|诅咒|逆天改命)$/.test(event.current.MessageText)) {
       const reroll = /逆天改命/.test(event.current.MessageText);
       let luckList = fortuneList;
 
@@ -152,42 +152,32 @@ export default async () => {
       if (reroll) {
         if (atUser) {
           await sendAtText('哼~你还想帮别人改命？', {
-            buttons: [[['逆天改命', '逆天改命', 'input']]],
+            buttons: [[['逆天改命', '逆天改命', 'input']]]
           });
           return;
         }
         if (fortuneList[user.list.at(-1)!.id].stars >= 7) {
           await sendAtText('已经是 7 星运气王啦，无需改命。\n可以试试以下指令\n/祝福@群友\n/诅咒@群友', {
-            buttons: [gifts],
+            buttons: [gifts]
           });
           return;
         }
         if (user.debris < 7) {
-          await sendAtText(
-            `改命需要 7 个命运碎片。\n当前有 ${user.debris} 个，还差 ${7 - user.debris} 个。`,
-            { buttons: [overview] }
-          );
+          await sendAtText(`改命需要 7 个命运碎片。\n当前有 ${user.debris} 个，还差 ${7 - user.debris} 个。`, { buttons: [overview] });
           return;
         }
         luckList = betterFortunes(fortuneList[user.list.at(-1)!.id].stars);
         user.debris -= 7;
       }
 
-      const effect = event.current.MessageText.includes('祝福')
-        ? '祝福'
-        : event.current.MessageText.includes('诅咒')
-          ? '诅咒'
-          : null;
+      const effect = event.current.MessageText.includes('祝福') ? '祝福' : event.current.MessageText.includes('诅咒') ? '诅咒' : null;
       const actor = effect || atUser ? ensureUser(event.current.UserId) : user;
       if (effect) {
         const self = actor;
         if (!(effect === '祝福' ? self.blessNums : self.curseNums)) {
-          await sendAtText(
-            effect === '祝福'
-              ? '祝福剩余 0 次。\n抽到 7 星可获得祝福机会。'
-              : '诅咒剩余 0 次。\n抽到 0 星或 7 星可获得诅咒机会。',
-            { buttons: [overview] }
-          );
+          await sendAtText(effect === '祝福' ? '祝福剩余 0 次。\n抽到 7 星可获得祝福机会。' : '诅咒剩余 0 次。\n抽到 0 星或 7 星可获得诅咒机会。', {
+            buttons: [overview]
+          });
           return;
         }
         if (!atUser || !changeTodayLuck(self, user, effect)) {
@@ -199,7 +189,7 @@ export default async () => {
                 : '您确定要诅咒自己吗？'
               : `对方今天没测过运势，您${effect}不了捏~`;
           await sendAtText(tip, {
-            buttons: [gifts, overview],
+            buttons: [gifts, overview]
           });
           return;
         }
@@ -223,7 +213,7 @@ export default async () => {
         starcolor,
         starCount,
         avator,
-        bgUrl,
+        bgUrl
       };
 
       const lines: string[] = [];
@@ -234,7 +224,7 @@ export default async () => {
           if (animation) {
             try {
               await sendAtImage(animation.bytes, {
-                buttons: [[['运势帮助', '/奶酪帮助 运势']]],
+                buttons: [[['运势帮助', '/奶酪帮助 运势']]]
               });
               const delay = Number(cfg.luck_animation_seconds ?? 3);
               await sleep((Number.isFinite(delay) ? Math.max(0, Math.min(delay, 60)) : 3) * 1000);
@@ -260,7 +250,7 @@ export default async () => {
         ...fortuneData,
         name: (atUser || event.current).UserName || strUser,
         debris: user.debris,
-        luckData: luckyData,
+        luckData: luckyData
       };
 
       await sendCard({
@@ -268,32 +258,22 @@ export default async () => {
         caption: mixText,
         md:
           effect && atUser
-            ? (md) =>
+            ? md =>
                 md
                   .addText(effect === '祝福' ? '你将好运送给了 ' : '你向 ')
                   .addMention(atUser.UserId)
-                  .addText(
-                    (effect === '诅咒' ? ' 送出了诅咒。' : '。') +
-                      `\n剩余${effect}次数：${effect === '祝福' ? actor.blessNums : actor.curseNums}`
-                  )
+                  .addText((effect === '诅咒' ? ' 送出了诅咒。' : '。') + `\n剩余${effect}次数：${effect === '祝福' ? actor.blessNums : actor.curseNums}`)
             : undefined,
         fallback:
-          [
-            `${fortuneSummary}  ${fortuneData.luckyStar}`,
-            signText,
-            unSignText,
-            mixText,
-            `碎片余额：${user.debris} 个`,
-          ]
-            .filter(Boolean)
-            .join('\n\n') + (effect ? '\n' : ''),
+          [`${fortuneSummary}  ${fortuneData.luckyStar}`, signText, unSignText, mixText, `碎片余额：${user.debris} 个`].filter(Boolean).join('\n\n') +
+          (effect ? '\n' : ''),
         buttons: [
           [
             ['历史运势', '/历史运势'],
-            ['财富榜', '/运势财富榜'],
+            ['财富榜', '/运势财富榜']
           ],
-          actions,
-        ],
+          actions
+        ]
       });
     }
 
@@ -320,7 +300,7 @@ export default async () => {
         starCount,
         starcolor,
         avator: (atUser ? atUser.UserAvatar : event.current.UserAvatar) || '',
-        bgUrl,
+        bgUrl
       };
 
       await sendCard({
@@ -329,14 +309,11 @@ export default async () => {
             ...fortuneData,
             name: (atUser || event.current).UserName || strUser,
             playerData: records,
-            fortuneList,
-          },
+            fortuneList
+          }
         }),
-        fallback: [
-          fortuneSummary,
-          ...records.map((r) => luckHandler.luckyStar(fortuneList[r.id].stars)),
-        ].join('\n'),
-        buttons: [overview],
+        fallback: [fortuneSummary, ...records.map(r => luckHandler.luckyStar(fortuneList[r.id].stars))].join('\n'),
+        buttons: [overview]
       });
       return;
     }

@@ -27,11 +27,11 @@ import {
   qsDegree,
   isInGame,
   isOpening,
-  intervalCache,
+  intervalCache
 } from '@src/features/meme/service';
 export default async () => {
   const [event, next] = useEvent({
-    selects: ['message.create', 'private.message.create'],
+    selects: ['message.create', 'private.message.create']
   });
 
   if (!event.match.selects) {
@@ -40,16 +40,8 @@ export default async () => {
   }
 
   await useErrorContext(async () => {
-    const stopping =
-      /^[#/]?结束$/.test(event.current.MessageText) &&
-      !!event.current.GuildId &&
-      isOpening(event.current.GuildId);
-    if (
-      !stopping &&
-      /^[#/]?(?:结束|\d+)$/.test(event.current.MessageText) &&
-      (!event.current.GuildId || !isInGame(event.current.GuildId))
-    )
-      return next();
+    const stopping = /^\/结束$/.test(event.current.MessageText) && !!event.current.GuildId && isOpening(event.current.GuildId);
+    if (!stopping && /^(?:\/结束|\/?\d+)$/.test(event.current.MessageText) && (!event.current.GuildId || !isInGame(event.current.GuildId))) return next();
     if (!event.current.GuildId) {
       await sendAtText('仅支持群聊~', { buttons: [[['识梗帮助', '/奶酪帮助 识梗']]] });
       next();
@@ -57,13 +49,13 @@ export default async () => {
     }
 
     const guild = event.current.GuildId;
-    const action = event.current.MessageText.match(/^(?:\/|#)?奶酪(?:答题 (\d+)|结束) @([a-f0-9-]+)$/);
+    const action = event.current.MessageText.match(/^\/奶酪(?:答题 (\d+)|结束) @([a-f0-9-]+)$/);
 
     const progress: Buttons = [
       [
         ['懂王排行', '/懂王排行'],
-        ['识梗帮助', '/奶酪帮助 识梗'],
-      ],
+        ['识梗帮助', '/奶酪帮助 识梗']
+      ]
     ];
     if (action && currentRound(guild) !== action[2]) {
       await sendAtText('该题已结束或已更换，请查看最新题目。', { buttons: progress });
@@ -72,9 +64,9 @@ export default async () => {
     const menu: Buttons = [
       [
         ['再来一题', '看图识梗'],
-        ['懂王排行', '懂王排行'],
+        ['懂王排行', '懂王排行']
       ],
-      ['简单', '一般', '困难', '地狱'].map((level) => [level, '识梗难度设置' + level, 'input'] as const),
+      ['简单', '一般', '困难', '地狱'].map(level => [level, '识梗难度设置' + level, 'input'] as const)
     ];
     const inGame = isInGame(event.current.GuildId);
     const cfg = Cfg.getConfig('meme');
@@ -89,7 +81,7 @@ export default async () => {
     const clearTimers = () => stopTimers(event.current.GuildId);
     // 发起看图识梗
     const sendQs = async () => {
-      const question = await startQuestion(event.current.GuildId, (degree) => {
+      const question = await startQuestion(event.current.GuildId, degree => {
         const { group, mixedAns, QsPic } = question;
         const answer = `【${group.ans}】${mixedAns[group.ans].title}`;
         const caption = '时间到！本轮无人作答。';
@@ -101,13 +93,13 @@ export default async () => {
               level: qsDegree(degree),
               points: questionPoints(degree),
               tip: '',
-              timeout: true,
-            },
+              timeout: true
+            }
           }),
           caption,
           fallback: `${caption}\n正确答案：${answer}\n本轮难度：${qsDegree(degree)} · 答对 +${questionPoints(degree)} 分`,
           buttons: menu,
-          current: () => !currentRound(guild),
+          current: () => !currentRound(guild)
         }).catch(useErrorHandler);
       });
       const { round, mixedAns, QsPic, group } = question;
@@ -125,8 +117,8 @@ export default async () => {
               tip,
               seconds: group.cd,
               level: qsDegree(group.degree),
-              points: questionPoints(group.degree),
-            },
+              points: questionPoints(group.degree)
+            }
           }).catch(() => null)
         : null;
       if (!current()) return;
@@ -136,13 +128,13 @@ export default async () => {
         plainHint: '/结束 | /懂王排行',
         fallback: '题图加载失败。\n发送 /看图识梗 可重新出题。\n\n' + options,
         buttons: [
-          ...numberButtons(mixedAns.length, (i) => `/奶酪答题 ${i} @${round}`),
+          ...numberButtons(mixedAns.length, i => `/奶酪答题 ${i} @${round}`),
           [
             ['结束', '/奶酪结束 @' + round],
-            ['懂王排行', '懂王排行'],
-          ],
+            ['懂王排行', '懂王排行']
+          ]
         ],
-        current,
+        current
       });
     };
 
@@ -158,11 +150,11 @@ export default async () => {
 
       const rankRows = getGroupScoreRank(event.current.GuildId);
 
-      const rankList = rankRows.map((row) => ({
+      const rankList = rankRows.map(row => ({
         avatar: members[row.userId]?.avatar,
         playerId: row.userId,
         score: row.score,
-        nick: members[row.userId]?.username || row.userId,
+        nick: members[row.userId]?.username || row.userId
       }));
 
       const requested = Number(event.current.MessageText.match(/懂王排行\s*(\d+)/)?.[1] ?? 0);
@@ -172,9 +164,9 @@ export default async () => {
           buttons: [
             [
               ['第一页', '懂王排行1'],
-              ['我的排名', '懂王排行'],
-            ],
-          ],
+              ['我的排名', '懂王排行']
+            ]
+          ]
         });
         return;
       }
@@ -186,15 +178,15 @@ export default async () => {
           '懂王排行',
           currentPage,
           sliceNum,
-          list.map((r) => (r.nick || r.playerId) + ' · ' + r.score + ' 分')
+          list.map(r => (r.nick || r.playerId) + ' · ' + r.score + ' 分')
         ),
         buttons: [
           pageButtons('懂王排行', currentPage, Math.ceil(playerSum / sliceNum)),
           [
             ['看图识梗', '看图识梗'],
-            ['帮助', '奶酪帮助'],
-          ],
-        ],
+            ['帮助', '奶酪帮助']
+          ]
+        ]
       });
       return;
     }
@@ -204,7 +196,7 @@ export default async () => {
       const level = event.current.MessageText.match(/识梗难度设置(简单|一般|困难|地狱)/)![1];
       setDifficulty(event.current.GuildId, level);
       await sendAtText((inGame ? '下一题难度：' : '已将识梗难度设置为 ') + level, {
-        buttons: inGame ? [[['懂王排行', '懂王排行']]] : menu,
+        buttons: inGame ? [[['懂王排行', '懂王排行']]] : menu
       });
       return;
     }
@@ -219,7 +211,7 @@ export default async () => {
         return;
       }
 
-      const playerAns = action?.[1] ?? event.current.MessageText.replace(/^[#/]/, '');
+      const playerAns = action?.[1] ?? event.current.MessageText.replace(/^\//, '');
       const ansCount = questionDegree(event.current.GuildId);
 
       // 检测回答是否有效
@@ -236,17 +228,9 @@ export default async () => {
           const now = Date.now();
           const leftCD = Math.ceil(groupData().cd - (now - questionTs[event.current.GuildId]) / 1000);
           const round = currentRound(guild);
-          await sendAtText(
-            `序号无效，请回复 0 到 ${ansCount - 1}。\n剩余时间：${leftCD} 秒\n发送 /结束 可停止答题。`,
-            {
-              buttons: round
-                ? [
-                    ...numberButtons(ansCount, (i) => `/奶酪答题 ${i} @${round}`),
-                    [['结束', '/奶酪结束 @' + round]],
-                  ]
-                : progress,
-            }
-          );
+          await sendAtText(`序号无效，请回复 0 到 ${ansCount - 1}。\n剩余时间：${leftCD} 秒\n发送 /结束 可停止答题。`, {
+            buttons: round ? [...numberButtons(ansCount, i => `/奶酪答题 ${i} @${round}`), [['结束', '/奶酪结束 @' + round]]] : progress
+          });
         } else {
           await sendAtText('已经被抢答了哦，请等待下一题生成~', { buttons: progress });
         }
@@ -260,9 +244,7 @@ export default async () => {
       }
       const round = currentRound(guild)!;
       const tip =
-        (result.correct
-          ? `答对啦！本轮 +${result.points} 分\n当前积分：${result.score} 分`
-          : `答错啦！正确答案是【${result.answer}】${result.item.title}。`) +
+        (result.correct ? `答对啦！本轮 +${result.points} 分\n当前积分：${result.score} 分` : `答错啦！正确答案是【${result.answer}】${result.item.title}。`) +
         `\n${cfg.interval} 秒后下一题。`;
       const current = () => currentRound(guild) === round;
       try {
@@ -279,8 +261,8 @@ export default async () => {
                     points: result.points,
                     interval: cfg.interval,
                     url: await answerImage(result.item.pic, result.item.id),
-                    tip,
-                  },
+                    tip
+                  }
                 })
               : undefined,
           plainHint: '/结束 | /懂王排行',
@@ -288,10 +270,10 @@ export default async () => {
           buttons: [
             [
               ['结束', '/奶酪结束 @' + round],
-              ['懂王排行', '懂王排行'],
-            ],
+              ['懂王排行', '懂王排行']
+            ]
           ],
-          current,
+          current
         });
       } finally {
         if (current()) {

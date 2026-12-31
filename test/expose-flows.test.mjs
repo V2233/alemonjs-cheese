@@ -232,7 +232,7 @@ test('奶酪插件隔离回归', async (t) => {
       assert.equal(q.choices.length, 8);
       assert.ok(q.choices[q.answerIndex]);
       assert.equal(meme.getGroup('group-1').status, 'questioning');
-      const result = await app.dispatch(event('结束'));
+      const result = await app.dispatch(event('/结束'));
       assert.deepEqual(result.errors, []);
       assert.equal(meme.getGroup('group-1').status, 'idle');
     });
@@ -242,7 +242,7 @@ test('奶酪插件隔离回归', async (t) => {
       assert.equal(submitAnswer('group-1', 'alice', q.answerIndex).score, 3);
       assert.equal(submitAnswer('group-1', 'bob', q.answerIndex), null);
       assert.equal(meme.getPlayer('group-1', 'alice').score, 3);
-      await app.dispatch(event('结束'));
+      await app.dispatch(event('/结束'));
     });
     await t.test('祝福由发起者消耗次数，目标保留历史长度', async () => {
       const { changeTodayLuck, todayLuck } = await import('../lib/features/luck/service.js');
@@ -293,7 +293,7 @@ test('奶酪插件隔离回归', async (t) => {
       await call('set_meme_degree', { degree: '简单' });
       assert.equal(submitAnswer('group-1', 'bob', q.answerIndex)?.points, 3);
       assert.equal((await call('start_meme')).data.choices.length, 4);
-      await app.dispatch(event('结束'));
+      await app.dispatch(event('/结束'));
     });
     await t.test('超时回调保留出题难度，下一题才使用新难度', async (t) => {
       const { startQuestion, setDifficulty, questionPoints, qsDegree, clearTimers } =
@@ -313,7 +313,7 @@ test('奶酪插件隔离回归', async (t) => {
       clearTimers(guild);
     });
     await t.test('普通消息和无关数字不产生回复', async () => {
-      for (const text of ['123', '别的插件 123', '普通消息', '第2页']) {
+      for (const text of ['123', '别的插件 123', '普通消息', '第2页', '#看图识梗', '看图识梗', '请看奶酪设置']) {
         const r = await app.dispatch(event(text));
         assert.ok(!r.reasons.includes('filtered'));
         assert.deepEqual(r.errors, []);
@@ -590,7 +590,7 @@ test('奶酪插件隔离回归', async (t) => {
           { ...a, BotId: 'another-bot' },
         ]) {
           assert.match((await reply(list.commands[0], other)).text, /已更新/);
-          for (const command of ['/获取图片0', '合成头像0']) {
+          for (const command of ['/获取图片0', '/合成头像0']) {
             const denied = await reply(command, other);
             assert.match(denied.text, /请先发送/);
             assert.ok(!denied.types.includes('Image'));
@@ -617,11 +617,11 @@ test('奶酪插件隔离回归', async (t) => {
       assert.match((await reply(legacy.commands[0])).text, /失效/);
       assert.match((await reply(newer.commands[0])).text, /已清理/);
     });
-    await t.test('手动取消先核对待办，支持旧前缀和原会话限制', async () => {
-      assert.match((await reply('奶酪取消素材操作')).text, /没有待取消/);
+    await t.test('手动取消先核对待办，仅限原会话', async () => {
+      assert.match((await reply('/奶酪取消素材操作')).text, /没有待取消/);
       const manual = await reply('/奶酪卸载素材 运势');
       assert.match((await reply('/奶酪取消素材操作', { GuildId: 'another-room' })).text, /没有待取消/);
-      const prompt = await reply('#奶酪取消素材操作');
+      const prompt = await reply('/奶酪取消素材操作');
       assert.match(prompt.text, /卸载素材 运势/);
       assert.equal(prompt.commands[0], manual.commands[1]);
       assert.match((await reply(prompt.commands[0])).text, /已取消/);
@@ -634,7 +634,7 @@ test('奶酪插件隔离回归', async (t) => {
       guest.UserId = 'guest';
       const denied = await app.dispatch(guest);
       assert.match(denied.messages.map((m) => m.text).join(''), /仅机器人主人/);
-      const ask = await reply('奶酪卸载素材 识梗');
+      const ask = await reply('/奶酪卸载素材 识梗');
       assert.match(ask.text, /识梗」？\n旧版原图.*\n\n请在 60 秒/);
       assert.match(ask.commands[0], /^\/奶酪确认素材操作 /);
       await reply(ask.commands[1]);
@@ -853,7 +853,7 @@ test('奶酪插件隔离回归', async (t) => {
       }
     });
     await t.test('成员服务未就绪时保留可用入口，不向聊天输出内部异常', async () => {
-      for (const cmd of ['运势财富榜', '亲密排行']) {
+      for (const cmd of ['/运势财富榜', '/亲密排行']) {
         const r = await reply(cmd);
         assert.match(r.text, /群成员服务暂不可用/);
         assert.ok(r.commands.includes('/奶酪帮助'));
@@ -868,7 +868,7 @@ test('奶酪插件隔离回归', async (t) => {
         findMember: async () => null,
       });
       try {
-        for (const text of ['强娶', '/强嫁', '#抢群友']) {
+        for (const text of ['/强娶', '/强嫁', '/抢群友']) {
           const ev = event(text);
           ev.MessageMentions = [{ IsBot: false, UserId: 'missing-person' }];
           const r = await app.dispatch(ev);
@@ -876,13 +876,13 @@ test('奶酪插件隔离回归', async (t) => {
           assert.match(r.messages.map((m) => m.text).join(''), /对方未使用本机器人/);
           assert.equal(marriage.findMarriageByUser('missing-person') == null, true);
         }
-        const agreement = await reply('闹离婚');
+        const agreement = await reply('/闹离婚');
         assert.ok(agreement.commands.includes('/确认离婚'));
         assert.doesNotMatch(agreement.text, /undefined/);
         if (process.env.CHEESE_RENDER_TEST === '1') assert.ok(agreement.types.includes('Image'));
         if (agreement.types.includes('Image')) assert.doesNotMatch(agreement.text, /甲方|当前亲密值/);
         else assert.match(agreement.text, /甲方：alice\n乙方：bob\n当前亲密值/);
-        const favor = await reply('老公亲亲');
+        const favor = await reply('/老公亲亲');
         if (process.env.CHEESE_RENDER_TEST === '1') assert.ok(favor.types.includes('Image'));
         assert.match(favor.text, /亲亲 · /);
         for (const action of ['亲亲', '做饭', '打你', '羞羞', '买买'])
@@ -900,13 +900,13 @@ test('奶酪插件隔离回归', async (t) => {
       assert.equal(cfg.getConfig('meme').merge_result, false);
       await cfg.setConfig(false, ['merge_img'], 'meme');
       await call('set_meme_degree', { degree: '地狱' });
-      const first = await reply('看图识梗');
+      const first = await reply('/看图识梗');
       assert.ok(first.types.includes('Image'), first.types.join(','));
       const answers = first.commands.filter((c) => c.startsWith('/奶酪答题'));
       assert.equal(answers.length, 12);
       const stop = first.commands.find((c) => c.startsWith('/奶酪结束'));
       assert.ok(stop);
-      const second = await reply('看图识梗');
+      const second = await reply('/看图识梗');
       for (const old of [answers[0], stop]) {
         const stale = await reply(old);
         assert.match(stale.text, /已更换/);
@@ -924,10 +924,10 @@ test('奶酪插件隔离回归', async (t) => {
       assert.match((await reply(chosen)).text, /抢答/);
       await reply(second.commands.find((c) => c.startsWith('/奶酪结束')));
       assert.equal(meme.getGroup('group-1').status, 'idle');
-      await reply('看图识梗');
+      await reply('/看图识梗');
       assert.match((await reply(String(meme.getGroup('group-1').ans))).text, /答对/);
-      await reply('结束');
-      for (const prefix of ['/', '#']) {
+      await reply('/结束');
+      for (const prefix of ['/']) {
         await reply(prefix + '看图识梗');
         assert.match((await reply(prefix + meme.getGroup('group-1').ans)).text, /答对/);
         await reply(prefix + '结束');
@@ -991,7 +991,7 @@ test('奶酪插件隔离回归', async (t) => {
         const meta = await sharp(image).metadata();
         assert.ok(meta.width >= 500 && meta.height > 100 && meta.height < meta.width * 1.8);
         console.log('help', meta.width, meta.height, image.length);
-        const result = await app.dispatch(event('今日运势'));
+        const result = await app.dispatch(event('/今日运势'));
         assert.deepEqual(result.errors, []);
         assert.ok(result.messages.length);
         assert.equal(luck.getUser('alice').isTested, true);
@@ -1073,7 +1073,7 @@ test('奶酪插件隔离回归', async (t) => {
             assert.ok(commands.includes('/奶酪素材'));
             if (cmd !== '奶酪帮助 素材') assert.ok(commands.includes('/奶酪帮助 素材'));
           }
-          const homeHelp = await reply('奶酪帮助');
+          const homeHelp = await reply('/奶酪帮助');
           assert.deepEqual(
             homeHelp.commands.slice(0, 5),
             ['运势', '识梗', '群友', '工具', '素材'].map((name) => '/奶酪帮助 ' + name)
@@ -1179,12 +1179,12 @@ test('奶酪插件隔离回归', async (t) => {
             ['奶酪设置', '/奶酪帮助'],
             ['历史运势', '/今日运势'],
             ['懂王排行', '/看图识梗'],
-            ['亲密排行', '/我对象呢'],
+            ['/亲密排行', '/我对象呢'],
             ['我对象呢', '/亲密排行'],
-            ['运势财富榜', '/历史运势'],
+            ['/运势财富榜', '/历史运势'],
             ['#md', '/mm'],
             ['/运气', '/历史运势'],
-            ['#运势财富榜1', '/今日运势'],
+            ['/运势财富榜1', '/今日运势'],
             ['/亲密排行1', '/我对象呢'],
             ['/mm', '/md'],
           ]) {
@@ -1337,9 +1337,9 @@ test('奶酪插件隔离回归', async (t) => {
             }
             return originalFetch(url, init);
           };
-          const stale = reply('搜索图片慢请求');
+          const stale = reply('/搜索图片慢请求');
           await started.promise;
-          const search = await reply('搜索图片星星').finally(() => delayed.resolve());
+          const search = await reply('/搜索图片星星').finally(() => delayed.resolve());
           assert.equal((await stale).types.length, 0);
           const saved = JSON.parse(await readFile(files + '/maskDB.json', 'utf8'));
           assert.equal(saved[0].tagList, '星星');
@@ -1350,16 +1350,16 @@ test('奶酪插件隔离回归', async (t) => {
           const next = await reply(search.commands.find((c) => c.startsWith('/搜索图片翻页1')));
           assert.ok(next.commands.some((c) => c.startsWith('/搜索图片翻页0')));
           assert.match((await reply(preview.commands[0])).text, /已更新/);
-          const previous = await reply('搜索图片第1页');
+          const previous = await reply('/搜索图片第1页');
           assert.ok(previous.commands.some((c) => c.startsWith('/搜索图片翻页1')));
           const shortcut = await reply('/第2页');
           assert.ok(shortcut.commands.some((c) => c.startsWith('/搜索图片翻页0')));
-          for (const command of ['#第1页', '第2页']) {
+          for (const command of ['/第1页', '/第2页']) {
             const numbered = await reply(command);
             assert.ok(numbered.types.includes('Image'), command);
           }
           await reply('/搜索图片第1页');
-          const composed = await reply('合成头像0');
+          const composed = await reply('/合成头像0');
           assert.ok(composed.types.includes('Image'));
           assert.ok(composed.commands.some((c) => c.startsWith('/混合模式 @')));
           const changed = await reply('/混合模式16');
@@ -1383,7 +1383,7 @@ test('奶酪插件隔离回归', async (t) => {
         assert.ok((await sharp(timeout).metadata()).width >= 500);
         await cfg.setConfig(true, ['merge_img'], 'meme');
         assert.equal(cfg.getConfig('meme').merge_img, true);
-        const merged = await reply('看图识梗');
+        const merged = await reply('/看图识梗');
         assert.ok(merged.types.includes('Image'));
         assert.ok(!merged.types.includes('Text'));
         assert.doesNotMatch(merged.text, /回复序号/);
@@ -1398,8 +1398,8 @@ test('奶酪插件隔离回归', async (t) => {
             ['困难', 8],
             ['地狱', 12],
           ]) {
-            await reply('识梗难度设置' + level);
-            const question = await reply('看图识梗');
+            await reply('/识梗难度设置' + level);
+            const question = await reply('/看图识梗');
             const keys = question.commands.filter((c) => c.startsWith('/奶酪答题'));
             assert.equal(keys.length, count);
             assert.ok(question.types.includes('Image'));
