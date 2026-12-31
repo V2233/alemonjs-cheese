@@ -1,6 +1,6 @@
 {
   "name": "alemonjs-cheese",
-  "version": "1.1.18",
+  "version": "1.1.19",
   "description": "奶酪鼠鼠",
   "author": "smallv",
   "type": "module",
@@ -30,6 +30,7 @@
     "./package": "./package.json"
   },
   "scripts": {
+    "release": "npx --yes --package=alemonjs@2.1.154 alemonc publish --no-tag",
     "dev": "lvy app.ts",
     "start": "pm2 startOrRestart pm2.config.cjs",
     "app": "node index.js",
@@ -97,5 +98,5 @@
   "peerDependencies": {
     "alemonjs": "^2.1.145"
   },
-  "gitHead": "10e47149d18ea78f17164463fc34e2ea913ca0a8"
+  "gitHead": "449bac47587a714e81ee8619409561e09fe4dd04"
 }
