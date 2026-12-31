@@ -1,3 +1,10 @@
 {
-  "recommendations": ["oxc.oxc-vscode", "qufiwefefwoyn.inline-sql-syntax"]
+  "recommendations": [
+    "editorconfig.editorconfig",
+    "esbenp.prettier-vscode",
+    "dbaeumer.vscode-eslint",
+    "streetsidesoftware.code-spell-checker",
+    "oxc.oxc-vscode",
+    "qufiwefefwoyn.inline-sql-syntax"
+  ]
 }

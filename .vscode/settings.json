@@ -1,32 +1,34 @@
 {
-  "js/ts.tsdk.path": "node_modules/typescript/lib",
   "editor.tabSize": 2,
-  "editor.formatOnSave": true,
-  "editor.defaultFormatter": "oxc.oxc-vscode",
+  "editor.insertSpaces": true,
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
   "editor.codeActionsOnSave": {
-    "source.organizeImports": "explicit",
-    "source.fixAll.eslint": "explicit",
-    "source.fixAll.oxc": "always"
+    "source.fixAll.eslint": "always",
+    "source.fixAll": "always"
   },
-  "editor.formatOnSaveMode": "file",
-  "editor.formatOnType": true,
-  "editor.formatOnPaste": false,
-  "[typescript]": {
-    "editor.formatOnSave": true,
-    "editor.defaultFormatter": "oxc.oxc-vscode",
-    "editor.codeActionsOnSave": {
-      "source.organizeImports": "explicit",
-      "source.fixAll.eslint": "explicit",
-      "source.fixAll.tslint": "explicit"
-    },
-    "editor.formatOnSaveMode": "file",
-    "editor.formatOnType": true,
-    "editor.formatOnPaste": false
-  },
+  "eslint.validate": [
+    "javascript",
+    "javascriptreact",
+    "typescript",
+    "typescriptreact"
+  ],
+  "cSpell.words": [
+    "alemongo",
+    "alemonjs",
+    "jsxp",
+    "lvyjs",
+    "ningmengchongshui",
+    "xiuxian"
+  ],
+  "js/ts.tsdk.path": "node_modules/typescript/lib",
   "oxc.typeAware": true,
-  "references.preferredLocation": "view",
   "files.associations": {
     "*.css": "tailwindcss"
   },
-  "tailwindCSS.classAttributes": ["class", "className", "headerClassName"],
+  "tailwindCSS.classAttributes": [
+    "class",
+    "className",
+    "headerClassName"
+  ]
 }

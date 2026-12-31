@@ -1,15 +1,10 @@
 {
   "name": "cheese-frontend",
-  "private": true,
+  "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build"
-  },
-  "dependencies": {
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "react-router-dom": "7.18.8"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
@@ -20,5 +15,12 @@
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
     "vite": "8.4.6"
-  }
+  },
+  "packageManager": "yarn@1.22.22",
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.8"
+  },
+  "private": true
 }
