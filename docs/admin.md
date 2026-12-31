@@ -49,7 +49,7 @@ serverPort: 17187
 
 ```yaml
 custom:
-  reg: '^我的帮助$'
+  reg: '^/我的帮助$'
   title: 群聊小助手
   desc: 每日运势与群聊游戏
   width: '530px'

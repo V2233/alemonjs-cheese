@@ -1,6 +1,6 @@
 {
   "name": "alemonjs-cheese",
-  "version": "1.1.17",
+  "version": "1.1.18",
   "description": "奶酪鼠鼠",
   "author": "smallv",
   "type": "module",
@@ -97,5 +97,5 @@
   "peerDependencies": {
     "alemonjs": "^2.1.145"
   },
-  "gitHead": "159bc5fb6098a345685b632f50f05e7deedaa8d6"
+  "gitHead": "10e47149d18ea78f17164463fc34e2ea913ca0a8"
 }
