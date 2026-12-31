@@ -1,34 +1,78 @@
 {
   "name": "alemonjs-cheese",
-  "version": "1.1.16",
+  "version": "1.1.17",
   "description": "奶酪鼠鼠",
   "author": "smallv",
-  "main": "lib/index.js",
   "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib/**/*",
+    "dist/**/*",
+    "public/*.*",
+    "public/web/**/*",
+    "public/apps/md/**/*",
+    "public/apps/medal/**/*",
+    "public/apps/geng/*.*",
+    "public/apps/geng/question/[0-9].png",
+    "public/apps/geng/question/1[0-9].png",
+    "public/apps/geng/question/2[0-3].png",
+    "public/apps/luck/*.*",
+    "public/apps/luck/luckySignName/**/*",
+    "config/default_config/*.yaml",
+    "docs/player.md",
+    "docs/admin.md",
+    "docs/expose.md",
+    "docs/development.md",
+    "!lib/desktop.*"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./package": "./package.json"
+  },
   "scripts": {
-    "app": "node index.js",
     "dev": "lvy app.ts",
-    "view": "lvy app.ts --jsxp",
-    "review": "alemonc start",
     "start": "pm2 startOrRestart pm2.config.cjs",
-    "stop": "pm2 stop pm2.config.cjs",
-    "delete": "pm2 delete pm2.config.cjs",
-    "format": "prettier --write 'src/**/*.{ts,tsx}' 'frontend/src/**/*.{ts,tsx}' 'test/*.mjs'",
-    "check-format": "prettier --check 'src/**/*.{ts,tsx}' 'frontend/src/**/*.{ts,tsx}' 'test/*.mjs'",
-    "dev:web": "yarn dev-fe",
-    "build:web": "yarn build-fe",
+    "app": "node index.js",
+    "view": "lvy app.ts --jsxp",
     "dev-fe": "yarn --cwd frontend dev",
     "install-fe": "yarn --cwd frontend install --frozen-lockfile",
     "build-fe": "yarn --cwd frontend build",
     "typecheck": "node node_modules/typescript7/bin/tsc --noEmit",
-    "lint": "eslint src frontend/src",
     "test": "yarn typecheck && yarn lint && yarn build && node --test --test-timeout=${CHEESE_TEST_TIMEOUT_MS:-60000} test/*.test.mjs",
+    "eslint": "npm run lint:fix",
+    "lint": "eslint src frontend/src",
+    "lint:fix": "yarn lint --fix",
+    "format": "prettier --write 'src/**/*.{ts,tsx}' 'frontend/src/**/*.{ts,tsx}' 'test/*.mjs'",
+    "check-format": "prettier --check 'src/**/*.{ts,tsx}' 'frontend/src/**/*.{ts,tsx}' 'test/*.mjs'",
     "precommit": "lint-staged",
-    "test:render": "CHEESE_RENDER_TEST=1 CHEESE_TEST_TIMEOUT_MS=240000 yarn test",
-    "lint:fix": "yarn lint --fix"
+    "review": "alemonc start",
+    "stop": "pm2 stop pm2.config.cjs",
+    "delete": "pm2 delete pm2.config.cjs",
+    "dev:web": "yarn dev-fe",
+    "build:web": "yarn build-fe",
+    "test:render": "CHEESE_RENDER_TEST=1 CHEESE_TEST_TIMEOUT_MS=240000 yarn test"
+  },
+  "lint-staged": {
+    "{src,frontend/src}/**/*.{ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ]
+  },
+  "alemonjs": {
+    "build": "bundle",
+    "web": {
+      "config": {
+        "serverPort": true
+      },
+      "root": "dist"
+    }
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
   },
   "dependencies": {
-    "@alemonjs/db": "0.0.24",
+    "@alemonjs/db": "0.0.28",
     "@koa/bodyparser": "6.1.0",
     "@koa/router": "16.0.0",
     "alemonjs-shared-store": "0.1.5",
@@ -50,65 +94,8 @@
     "text-to-svg": "3.1.5",
     "yaml": "2.9.1"
   },
-  "exports": {
-    ".": "./lib/index.js",
-    "./package": "./package.json",
-    "./desktop": "./lib/desktop.js"
-  },
-  "files": [
-    "lib/**/*",
-    "dist/**/*",
-    "public/*.*",
-    "public/web/**/*",
-    "public/apps/md/**/*",
-    "public/apps/medal/**/*",
-    "public/apps/geng/*.*",
-    "public/apps/geng/question/[0-9].png",
-    "public/apps/geng/question/1[0-9].png",
-    "public/apps/geng/question/2[0-3].png",
-    "public/apps/luck/*.*",
-    "public/apps/luck/luckySignName/**/*",
-    "config/default_config/*.yaml",
-    "docs/player.md",
-    "docs/admin.md",
-    "docs/expose.md",
-    "docs/development.md"
-  ],
-  "publishConfig": {
-    "registry": "https://registry.npmjs.org",
-    "access": "public"
-  },
-  "alemonjs": {
-    "build": "bundle",
-    "web": {
-      "config": {
-        "serverPort": true
-      },
-      "root": "dist"
-    },
-    "desktop": {
-      "commond": [
-        {
-          "name": "cheese",
-          "commond": "open.cheese"
-        }
-      ],
-      "sidebars": [
-        {
-          "name": "cheese",
-          "commond": "open.cheese"
-        }
-      ]
-    }
-  },
-  "lint-staged": {
-    "{src,frontend/src}/**/*.{ts,tsx}": [
-      "eslint --fix",
-      "prettier --write"
-    ]
-  },
   "peerDependencies": {
     "alemonjs": "^2.1.145"
   },
-  "gitHead": "c4c543bd0062df4f70e03929fe675003ed24d885"
+  "gitHead": "159bc5fb6098a345685b632f50f05e7deedaa8d6"
 }
