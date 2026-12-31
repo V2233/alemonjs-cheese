@@ -1,13 +1,15 @@
-import { Component, Playwright, type RenderOptions } from 'jsxp';
+import { Picture, type RenderOptions } from 'jsxp';
 import type { ReactElement } from 'react';
 
-let browser: Playwright | undefined;
+let picture: Picture | undefined;
 export async function renderCard(component: ReactElement, options?: RenderOptions) {
-  const html = await new Component().compile({ component }, 'local');
-  browser ??= new Playwright();
-  return browser.render(html, options);
+  picture ??= new Picture();
+  const image = await picture.screenshot({ component }, options);
+  if (!image?.length) throw new Error('卡片渲染失败');
+  return image;
 }
 export async function closeRenderer() {
-  await browser?.close();
-  browser = undefined;
+  const current = picture;
+  picture = undefined;
+  await current?.dispose();
 }

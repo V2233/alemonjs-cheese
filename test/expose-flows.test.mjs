@@ -534,8 +534,8 @@ test('奶酪插件隔离回归', async (t) => {
       assert.equal(luck.getUser(id).list.length, 2);
     });
     await t.test('混合模式按平台、机器人、群和用户隔离', async () => {
-      const { Playwright } = await import('jsxp');
-      const render = Playwright.prototype.render;
+      const { BrowserManager } = await import('jsxp');
+      const render = BrowserManager.prototype.render;
       const enabled = cfg.getConfig('composite_img').enabled === true;
       await cfg.setConfig(true, ['enabled'], 'composite_img');
       const a = { UserId: 'mode-a', GuildId: 'mode-group' };
@@ -546,7 +546,7 @@ test('奶酪插件隔离回归', async (t) => {
         { ...a, Platform: 'other-platform' },
       ];
       try {
-        Playwright.prototype.render = async () => {
+        BrowserManager.prototype.render = async () => {
           throw Error('模拟模式卡片降级');
         };
         await reply('/混合模式2', a);
@@ -558,7 +558,7 @@ test('奶酪插件隔离回归', async (t) => {
         await app.dispatch(Object.assign(event('/混合模式7'), others[3]));
         assert.match((await reply('/混合模式', a)).text, /当前 2 · 正片叠底/);
       } finally {
-        Playwright.prototype.render = render;
+        BrowserManager.prototype.render = render;
         await cfg.setConfig(enabled, ['enabled'], 'composite_img');
       }
     });
@@ -942,7 +942,7 @@ test('奶酪插件隔离回归', async (t) => {
         assert.ok(html.includes('data:image/svg+xml;base64,'));
         const { Pictures } = await import('../lib/infrastructure/render/index.js');
         const { default: sharp } = await import('sharp');
-        const { Component, Playwright } = await import('jsxp');
+        const { Component, BrowserManager } = await import('jsxp');
         const { createElement } = await import('react');
         const { default: History } = await import('../lib/features/luck/cards/luck_history.js');
         const { default: Question } = await import('../lib/features/meme/cards/meme_qs.js');
@@ -1009,16 +1009,16 @@ test('奶酪插件隔离回归', async (t) => {
         });
         const repeat = await reply('/今日运势');
         assert.ok(repeat.types.includes('Image') && !repeat.types.includes('Text'));
-        const render = Playwright.prototype.render;
+        const render = BrowserManager.prototype.render;
         try {
-          Playwright.prototype.render = async () => {
+          BrowserManager.prototype.render = async () => {
             throw new Error('模拟出图失败');
           };
           const fallback = await reply('/今日运势');
           assert.match(fallback.text, /碎片余额：\d+ 个/);
           assert.ok(fallback.commands.includes('/历史运势') && !fallback.types.includes('Image'));
         } finally {
-          Playwright.prototype.render = render;
+          BrowserManager.prototype.render = render;
         }
         await t.test('五星改命升到七星，展示扣费与可用次数，不重复余额', async () => {
           const before = luck.getUser('alice');
@@ -1304,7 +1304,7 @@ test('奶酪插件隔离回归', async (t) => {
             assert.ok(selected.commands.includes('/混合模式第' + Math.ceil(id / 4) + '页'));
           }
           try {
-            Playwright.prototype.render = async () => {
+            BrowserManager.prototype.render = async () => {
               throw new Error('模拟混合模式出图失败');
             };
             const back = await reply('/混合模式第3页');
@@ -1313,7 +1313,7 @@ test('奶酪插件隔离回归', async (t) => {
             assert.doesNotMatch(back.text, /\/混合模式13/);
             assert.ok(back.commands.includes('/混合模式第2页'));
           } finally {
-            Playwright.prototype.render = render;
+            BrowserManager.prototype.render = render;
             await reply('/混合模式4');
           }
         });
