@@ -31,7 +31,8 @@ flowchart LR
   Response --> Reply
   Web[Web 管理页] --> API[Koa 配置接口]
   API --> Settings[设置服务]
-  Settings --> YAML[用户 YAML]
+  Settings --> FileStore[FileStore]
+  FileStore --> YAML[用户 YAML]
 ```
 
 | 目录或文件 | 修改场景 |
@@ -46,6 +47,13 @@ flowchart LR
 | `src/api-router.ts`、`frontend/src/` | 处理配置 API、页面展示和保存 |
 | `src/desktop.ts` | 桌面侧栏入口与 WebView 消息处理 |
 | `experiments/` | 保存未注册的旧 AI 和婚姻经济方案，不参与插件构建 |
+
+## 静态资源和运行数据
+
+- 随包模板、题库、清单和图片通过源码 `import` 引入。LvyJS 在开发和构建时都加载 `lvy.config.ts` 的 `cheese:` 插件。YAML、Markdown 和桌面 HTML 模板按文本导入，24 张内置题图按原始字节导入。常规图片由 LvyJS 生成资源路径。新增模板、题图或幸运物时，同步更新 `src/app/templates.ts`、`src/infrastructure/materials/builtin.ts` 或 `src/features/luck/charms.ts`。
+- 用户文件由 `src/infrastructure/storage/files.ts` 绑定插件的 FileStore。调用方传入插件内的相对路径，等待写入完成后再返回成功。外部 YAML 修改由 chokidar 通知，内容仍从 FileStore 读取。
+- 素材包下载在 memfs 中进行，两个文件目录交替用于更新。校验全部通过后才替换活动清单。FileStore 不提供递归删除，清理时逐一核对并删除受管图片，保留空目录供下次复用。
+- `src/infrastructure/storage/legacy.ts` 仅处理升级前的文件和缓存，`sqlite.ts` 保留原库目录初始化。测试可直接建立旧版文件夹和数据库夹具，插件业务代码不应直接操作原生文件系统。
 
 ## 修改一个玩法
 

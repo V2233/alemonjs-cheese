@@ -1,6 +1,6 @@
 {
   "name": "alemonjs-cheese",
-  "version": "1.1.15",
+  "version": "1.1.16",
   "description": "奶酪鼠鼠",
   "author": "smallv",
   "main": "lib/index.js",
@@ -22,12 +22,13 @@
     "build-fe": "yarn --cwd frontend build",
     "typecheck": "node node_modules/typescript7/bin/tsc --noEmit",
     "lint": "eslint src frontend/src",
-    "test": "yarn typecheck && yarn lint && yarn build && node --test --test-timeout=60000 test/*.test.mjs",
+    "test": "yarn typecheck && yarn lint && yarn build && node --test --test-timeout=${CHEESE_TEST_TIMEOUT_MS:-60000} test/*.test.mjs",
     "precommit": "lint-staged",
-    "test:render": "CHEESE_RENDER_TEST=1 yarn test",
+    "test:render": "CHEESE_RENDER_TEST=1 CHEESE_TEST_TIMEOUT_MS=240000 yarn test",
     "lint:fix": "yarn lint --fix"
   },
   "dependencies": {
+    "@alemonjs/db": "0.0.24",
     "@koa/bodyparser": "6.1.0",
     "@koa/router": "16.0.0",
     "alemonjs-shared-store": "0.1.5",
@@ -36,9 +37,10 @@
     "highlight.js": "11.13.0",
     "image-size": "2.4.0",
     "isomorphic-git": "1.46.0",
-    "jsxp": "1.4.0",
+    "jsxp": "1.5.1",
     "lodash": "4.18.1",
     "marked": "18.4.5",
+    "memfs": "4.80.1",
     "node-fetch": "3.3.2",
     "qrcode": "1.5.4",
     "react": "19.3.1",
@@ -108,5 +110,5 @@
   "peerDependencies": {
     "alemonjs": "^2.1.145"
   },
-  "gitHead": "9b2a49c01c8f00c9ee09b60b0bb0347e26031ec3"
+  "gitHead": "c4c543bd0062df4f70e03929fe675003ed24d885"
 }
