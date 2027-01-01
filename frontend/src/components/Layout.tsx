@@ -8,9 +8,9 @@ export default function Layout() {
 
   return (
     <div className='min-h-screen bg-[var(--al-bg)] text-[var(--al-text)]'>
-      <header className='bg-[var(--al-nav-bg)] border-b border-[var(--al-nav-border)]'>
+      <header className='cheese-brand bg-[var(--al-nav-bg)] border-b border-[var(--al-nav-border)]'>
         <div className='max-w-7xl mx-auto px-4 py-3 flex items-center flex-wrap gap-3 sm:gap-6'>
-          <h1 className='text-lg font-semibold'>Cheese 设置</h1>
+          <h1 className='text-lg font-semibold'>奶酪插件 / 娱乐工坊</h1>
           <nav className='flex gap-4 text-sm'>
             <NavLink to='/home' className={navClass}>
               配置

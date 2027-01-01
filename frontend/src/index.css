@@ -4,15 +4,15 @@
 /* Console workbench palette */
 :root {
   color-scheme: light;
-  --wc-page: #f8f8f6;
+  --wc-page: #f6f8fb;
   --wc-card: #ffffff;
-  --wc-rail: #e9e7e2;
-  --wc-field: #f6f5f2;
+  --wc-rail: #e5e9ef;
+  --wc-field: #f5f7fa;
   --wc-hover: #d8d5ce;
-  --wc-ink: #27231e;
-  --wc-dim: #665e51;
-  --wc-accent: #8e4b13;
-  --wc-active: #f8ecde;
+  --wc-ink: #202a39;
+  --wc-dim: #5d697b;
+  --wc-accent: #aa5810;
+  --wc-active: color-mix(in srgb,#aa5810 11%,white);
   --wc-on: #fff;
   --wc-good: #2c7a4b;
   --wc-ok: #edf7f0;
@@ -110,3 +110,29 @@ body {
   outline-offset: 2px;
 }
 input { accent-color: var(--wc-accent); }
+
+.cheese-brand {background:linear-gradient(110deg,#a55212,#e69928);color:white}
+.cheese-layout {display:grid;grid-template-columns:200px minmax(0,1fr);gap:26px;align-items:start}
+.cheese-layout:has(aside){grid-template-columns:200px minmax(0,1fr) minmax(240px,30%)}
+.cheese-layout nav,.cheese-layout aside{position:sticky;top:18px;display:grid;gap:10px}
+.cheese-layout nav button{padding:13px;border-radius:10px;text-align:left;white-space:nowrap}
+.cheese-layout nav button:is(:hover,[aria-current]){background:var(--wc-active);color:var(--wc-accent)}
+.cheese-layout h2{margin:0 0 18px}
+.cheese-layout section{min-width:0;display:grid;gap:8px}
+.cheese-actions{position:sticky;bottom:0;z-index:1;background:var(--wc-card);display:flex;justify-content:flex-end;gap:14px;padding:12px 0}
+.cheese-actions button{width:auto;min-width:96px;border-radius:8px}
+.cheese-actions button:first-child{border:1px solid var(--wc-rail)}
+.cheese-actions button:disabled{opacity:.5}
+.cheese-layout input,.cheese-layout select{scroll-margin-bottom:90px}
+.cheese-sample{text-align:center;position:relative;isolation:isolate;background:#fff6df;color:#884315;border-radius:18px;overflow:hidden;padding:28px 10px}
+.cheese-sample[data-mode=dark]{background:#31271e;color:white}
+.cheese-sample div{position:absolute;inset:0;z-index:-1}
+.cheese-sample span{display:block;font:700 34px serif;margin:18px 0}
+.cheese-sample b:after{content:'';display:block;background:url('../../public/cheese.png') center/contain no-repeat;height:164px;margin:12px auto}
+.cheese-layout small{color:var(--wc-dim)}
+@media(max-width:900px){
+.cheese-layout,.cheese-layout:has(aside){display:flex;flex-direction:column;gap:15px}
+.cheese-layout>*{width:100%}
+.cheese-layout nav{display:flex;overflow:auto;position:static;gap:2px}
+.cheese-layout aside{position:static;order:1}
+}

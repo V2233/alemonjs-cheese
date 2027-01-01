@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { api, type IConfig, type Value } from '../api';
 
@@ -10,6 +10,9 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
 
+  const [baseline, setBaseline] = useState<IConfig[]>([]);
+  const [dirty, setDirty] = useState<Set<string>>(new Set());
+
   // 拉配置
   useEffect(() => {
     setLoading(true);
@@ -18,6 +21,7 @@ export default function Home() {
       .config()
       .then(r => {
         setCfgs(r ?? []);
+        setBaseline(r ?? []);
         setCurIndex(0);
       })
       .catch(e => setError(String(e).replace(/^Error:\s*/, '')))
@@ -28,6 +32,8 @@ export default function Home() {
 
   // 修改字段（不可变更新）
   const patchValue = (prop: string, v: any) => {
+    setDirty(prev => new Set(prev).add(cur.key));
+    setOkMsg(null);
     setCfgs(prev =>
       prev.map((cfg, i) =>
         i !== curIndex
@@ -48,12 +54,16 @@ export default function Home() {
     setOkMsg(null);
     try {
       const saved = await api.saveConfig(cur);
-      if (cur.key === 'ai') {
-        const next = saved.find(item => item.key === 'ai');
-        if (next) setCfgs(previous => previous.map(item => (item.key === 'ai' ? next : item)));
-      }
+      const next = saved.find(item => item.key === cur.key) ?? cur;
+      const replace = (items: IConfig[]) => items.map(item => (item.key === cur.key ? next : item));
+      setCfgs(replace);
+      setBaseline(replace);
+      setDirty(prev => {
+        const next = new Set(prev);
+        next.delete(cur.key);
+        return next;
+      });
       setOkMsg('已保存');
-      setTimeout(() => setOkMsg(null), 1500);
     } catch (e) {
       setError(String(e).replace(/^Error:\s*/, ''));
     } finally {
@@ -61,52 +71,111 @@ export default function Home() {
     }
   };
 
-  // const inputClass =
-  //   'block w-full rounded-md bg-[var(--al-input-bg)] border border-[var(--al-input-border)] px-3.5 py-2 text-base text-[var(--al-input-text)] placeholder:text-[var(--al-input-placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--al-primary-border)]';
+  const discard = () => {
+    setCfgs(items => items.map((item, i) => (i === curIndex ? baseline[i] : item)));
+    setDirty(prev => {
+      const next = new Set(prev);
+      next.delete(cur.key);
+      return next;
+    });
+    setError(null);
+    setOkMsg(null);
+  };
+
+  useEffect(() => {
+    if (!dirty.size) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   if (loading) {
     return <div className='text-sm text-[var(--al-muted)] py-8 text-center'>加载中...</div>;
   }
 
+  const setting = (prop: string) => cur?.value.find(field => field.prop === prop)?.value;
+  const hex = String(setting('mask_color') || '').replace(/^#/, '');
+  const custom = setting('model') === 'custom';
+  const hue = custom && /^[a-f0-9]{6}$/i.test(hex) ? '#' + hex : '#f5be49';
+  const opacity = Number(setting('mask_opacity') ?? 0.5);
+  const angle = Number(setting('mask_degree') || 0);
   return (
-    <div className='mx-auto max-w-2xl space-y-4'>
-      <div className='flex flex-wrap items-center justify-between gap-3'>
-        <h2 className='text-xl font-semibold'>功能配置</h2>
-        {cfgs.length > 0 && (
-          <div className='flex items-center'>
-            <Dropdown list={cfgs.map(c => ({ title: c.title }))} placeholder={cur?.title ?? ''} onSelect={setCurIndex} />
+    <div className='cheese-layout'>
+      <nav aria-label='功能配置'>
+        {cfgs.map((cfg, i) => (
+          <button
+            key={cfg.key}
+            aria-current={curIndex === i ? 'page' : undefined}
+            disabled={saving}
+            onClick={() => {
+              setCurIndex(i);
+              setError(null);
+              setOkMsg(null);
+            }}
+          >
+            {cfg.title}
+            {dirty.has(cfg.key) && <small> · 未保存</small>}
+          </button>
+        ))}
+      </nav>
+      <section>
+        <h2 className='text-xl font-semibold'>{cur?.title || '功能配置'}</h2>
+        {error && (
+          <div className='rounded-lg border border-[var(--al-danger-border)] bg-[var(--al-danger-bg)] text-[var(--al-danger)] px-4 py-3 text-sm'>{error}</div>
+        )}
+        {okMsg && (
+          <div className='rounded-lg border border-[var(--al-success-border)] bg-[var(--al-success-bg)] text-[var(--al-success)] px-4 py-3 text-sm'>
+            {okMsg}
           </div>
         )}
-      </div>
 
-      {error && (
-        <div className='rounded-lg border border-[var(--al-danger-border)] bg-[var(--al-danger-bg)] text-[var(--al-danger)] px-4 py-3 text-sm'>{error}</div>
-      )}
-      {okMsg && (
-        <div className='rounded-lg border border-[var(--al-success-border)] bg-[var(--al-success-bg)] text-[var(--al-success)] px-4 py-3 text-sm'>{okMsg}</div>
-      )}
-
-      {cur && (
-        <form className='space-y-5 rounded-xl border border-[var(--al-border)] bg-[var(--al-card)] p-4 sm:p-5' onSubmit={save}>
-          <div className='grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2'>
-            {cur.value.map(field => (
-              <div className='sm:col-span-2' key={field.prop}>
-                <label className='block text-sm font-semibold'>{field.title}</label>
-                <div className='mt-2.5'>
-                  <FieldInput field={field} onChange={v => patchValue(field.prop, v)} />
+        {cur && (
+          <form className='space-y-5 rounded-xl border border-[var(--al-border)] bg-[var(--al-card)] p-4 sm:p-5' onSubmit={save}>
+            <fieldset disabled={saving} className='grid min-w-0 grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2'>
+              {cur.value.map(field => (
+                <div className={['bgurl', 'api_key', 'model', 'prefix'].includes(field.prop) ? 'sm:col-span-2' : 'min-w-0'} key={field.prop}>
+                  <label htmlFor={'field-' + field.prop} className='block text-sm font-semibold'>
+                    {field.title}
+                  </label>
+                  <div className='mt-2.5'>
+                    <FieldInput field={field} onChange={v => patchValue(field.prop, v)} />
+                    {field.prop === 'api_key' && <small>留空保留已保存的密钥。</small>}
+                    {['timeout', 'interval', 'luck_animation_seconds'].includes(field.prop) && <small>单位为秒</small>}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </fieldset>
 
-          <button
-            type='submit'
-            disabled={saving}
-            className='block w-full rounded-md bg-[var(--al-button-bg)] px-3.5 py-2.5 text-center text-sm font-semibold text-[var(--al-button-text)] hover:bg-[var(--al-button-bg-hover)] disabled:opacity-40'
-          >
-            {saving ? '保存中...' : '保存'}
-          </button>
-        </form>
+            <div className='cheese-actions'>
+              <button type='button' onClick={discard} disabled={saving || !dirty.has(cur.key)}>
+                取消修改
+              </button>
+              <button
+                type='submit'
+                disabled={saving}
+                className='block w-full rounded-md bg-[var(--al-button-bg)] px-3.5 py-2.5 text-center text-sm font-semibold text-[var(--al-button-text)] hover:bg-[var(--al-button-bg-hover)] disabled:opacity-40'
+              >
+                {saving ? '保存中...' : '保存'}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+      {cur?.key === 'theme' && (
+        <aside>
+          <strong>卡片效果示意</strong>
+          <div className='cheese-sample' data-mode={setting('model')}>
+            <div
+              style={{ background: 'linear-gradient(' + angle + 'deg,' + hue + ',transparent)', opacity: custom ? Math.min(1, Math.max(0, opacity)) : 0.7 }}
+            />
+            <b>今日运势</b>
+            <span>大 吉</span>宜与群友分享好消息
+          </div>
+          <small>示意主题与蒙版。背景图片及最终排版以机器人生成结果为准。</small>
+        </aside>
       )}
     </div>
   );
@@ -122,6 +191,7 @@ function FieldInput({ field, onChange }: { field: Value; onChange: (v: any) => v
     case 'text':
       return (
         <input
+          id={'field-' + field.prop}
           type={field.prop === 'api_key' ? 'password' : 'text'}
           value={field.value ?? ''}
           placeholder={field.desc}
@@ -133,6 +203,7 @@ function FieldInput({ field, onChange }: { field: Value; onChange: (v: any) => v
     case 'number':
       return (
         <input
+          id={'field-' + field.prop}
           type='number'
           step='0.05'
           value={field.value ?? ''}
@@ -143,11 +214,20 @@ function FieldInput({ field, onChange }: { field: Value; onChange: (v: any) => v
       );
 
     case 'textarea':
-      return <textarea rows={4} value={field.value ?? ''} placeholder={field.desc} onChange={e => onChange(e.target.value)} className={inputClass} />;
+      return (
+        <textarea
+          id={'field-' + field.prop}
+          rows={4}
+          value={field.value ?? ''}
+          placeholder={field.desc}
+          onChange={e => onChange(e.target.value)}
+          className={inputClass}
+        />
+      );
 
     case 'select':
       return (
-        <select value={field.value ?? ''} onChange={e => onChange(e.target.value)} className={inputClass}>
+        <select id={'field-' + field.prop} value={field.value ?? ''} onChange={e => onChange(e.target.value)} className={inputClass}>
           {(field.children ?? []).map((opt, i) => (
             <option key={i} value={opt}>
               {opt}
@@ -160,6 +240,7 @@ function FieldInput({ field, onChange }: { field: Value; onChange: (v: any) => v
       return (
         <label className='flex items-center gap-3 cursor-pointer'>
           <button
+            id={'field-' + field.prop}
             type='button'
             role='switch'
             aria-checked={!!field.value}
@@ -177,60 +258,15 @@ function FieldInput({ field, onChange }: { field: Value; onChange: (v: any) => v
       );
 
     default:
-      return <input type='text' value={field.value ?? ''} placeholder={field.desc} onChange={e => onChange(e.target.value)} className={inputClass} />;
+      return (
+        <input
+          id={'field-' + field.prop}
+          type='text'
+          value={field.value ?? ''}
+          placeholder={field.desc}
+          onChange={e => onChange(e.target.value)}
+          className={inputClass}
+        />
+      );
   }
-}
-
-// ---------------- 下拉 ----------------
-
-function Dropdown({ list, placeholder, onSelect }: { list: { title: string }[]; placeholder: string; onSelect: (i: number) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
-  }, []);
-
-  return (
-    <div ref={ref} className='relative inline-block text-left'>
-      <button
-        type='button'
-        onClick={() => setOpen(v => !v)}
-        className='inline-flex justify-center gap-x-1.5 rounded-md bg-[var(--al-card)] border border-[var(--al-border)] px-3 py-2 text-sm font-semibold hover:bg-[var(--al-card-hover)]'
-      >
-        {placeholder}
-        <svg className='w-5 h-5 text-[var(--al-muted)]' viewBox='0 0 20 20' fill='currentColor' aria-hidden='true'>
-          <path
-            fillRule='evenodd'
-            d='M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z'
-            clipRule='evenodd'
-          />
-        </svg>
-      </button>
-
-      {open && (
-        <div className='absolute right-0 z-10 mt-2 w-56 origin-top-right rounded-md bg-[var(--al-card)] border border-[var(--al-border)] shadow-lg'>
-          <div className='py-1'>
-            {list.map((item, i) => (
-              <button
-                key={i}
-                type='button'
-                onClick={() => {
-                  onSelect(i);
-                  setOpen(false);
-                }}
-                className='block w-full text-left px-4 py-2 text-sm hover:bg-[var(--al-card-hover)]'
-              >
-                {item.title}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
