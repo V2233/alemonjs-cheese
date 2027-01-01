@@ -1,7 +1,6 @@
 import { storage, writeAtomic } from '@src/infrastructure/storage/files';
-import sizeOf from 'image-size';
 import { extname } from 'node:path';
-import sharp from 'sharp';
+import Vips from 'wasm-vips';
 import { Stream } from 'node:stream';
 import textToSvg from 'text-to-svg';
 import Cfg from '@src/app/config';
@@ -25,53 +24,37 @@ export async function compressImage(input: string, output: string, targetSize = 
   return result;
 }
 
-export function compressImageFromBuffer(buffer: Buffer, targetSize = 0): Promise<Buffer> {
-  const theme = Cfg.getConfig('theme');
-  if (!targetSize) targetSize = theme?.compress || 0;
-  if (targetSize === 0) {
-    return Promise.resolve(buffer);
+let runtime: ReturnType<typeof Vips> | undefined;
+
+async function transform(bytes: Buffer, apply: (image: Vips.Image, track: (image: Vips.Image) => Vips.Image, ext: string, vips: typeof Vips) => Uint8Array) {
+  runtime ??= Vips({ dynamicLibraries: ['vips-resvg.wasm'] }).then(vips => {
+    vips.concurrency(2);
+    return vips;
+  });
+  const vips = await runtime;
+  const images: Vips.Image[] = [];
+  const track = (image: Vips.Image) => {
+    images.push(image);
+    return image;
+  };
+  try {
+    const image = track(vips.Image.newFromBuffer(bytes));
+    const format = image.getString('vips-loader').split('load')[0];
+    const ext = ['jpeg', 'webp', 'gif'].includes(format) ? '.' + format : '.png';
+    return Buffer.from(apply(image, track, ext, vips));
+  } finally {
+    for (const image of images.reverse()) image.delete();
   }
+}
 
-  // 使用 image-size 获取图片尺寸
-  const dimensions = sizeOf(buffer);
-  const originalSize = buffer.length;
-
-  // 计算压缩比例
-  const scaleFactor = Math.sqrt((targetSize * 1024) / originalSize);
-
-  const size =
-    dimensions.width && dimensions.height
-      ? [Math.round(dimensions.width * scaleFactor), Math.round(dimensions.height * scaleFactor)]
-      : [null, null];
-
-  return new Promise((resolve, reject) => {
-    // 使用 sharp 进行图片压缩
-    if (theme.quality == 100) {
-      sharp(buffer)
-        .resize(...size)
-        .toBuffer()
-        .then((data) => {
-          resolve(data);
-        })
-        .catch((err) => {
-          if (err) {
-            reject(err);
-          }
-        });
-    } else {
-      sharp(buffer)
-        .resize(...size)
-        .jpeg({ quality: theme.quality })
-        .toBuffer()
-        .then((data) => {
-          resolve(data);
-        })
-        .catch((err) => {
-          if (err) {
-            reject(err);
-          }
-        });
-    }
+export async function compressImageFromBuffer(buffer: Buffer, targetSize = 0): Promise<Buffer> {
+  const theme = Cfg.getConfig('theme');
+  targetSize ||= theme?.compress || 0;
+  if (!targetSize) return buffer;
+  const scale = Math.sqrt((targetSize * 1024) / buffer.length);
+  return transform(buffer, (image, track, ext) => {
+    const output = track(image.resize(scale));
+    return theme.quality == 100 ? output.writeToBuffer(ext, { keep: 'none' }) : output.writeToBuffer('.jpg', { keep: 'none', Q: Number(theme.quality) });
   });
 }
 
@@ -83,7 +66,7 @@ export function streamToBuffer(stream: Stream): Promise<Buffer> {
     stream.on('data', (data: any) => {
       bufferList.push(data);
     });
-    stream.on('error', (err) => {
+    stream.on('error', err => {
       reject(err);
     });
     //end为追加数据
@@ -98,43 +81,27 @@ async function bufferOf(value: Buffer | string) {
   return typeof value === 'string' ? storage().store.readFile(value) : value;
 }
 export async function dealWithStream(basePicture) {
-  await writeAtomic(
-    'img/water.png',
-    await sharp(await bufferOf(basePicture))
-      .resize({ width: 100, height: 100, fit: 'cover', position: sharp.strategy.entropy })
-      .toBuffer()
+  const data = await transform(await bufferOf(basePicture), (image, track) =>
+    track(image.thumbnailImage(100, { height: 100, crop: 'entropy' })).writeToBuffer('.png', { keep: 'none' })
   );
+  await writeAtomic('img/water.png', data);
 }
 export async function dealWithBuffer(basePicture) {
-  await writeAtomic(
-    'img/3.webp',
-    await sharp(await bufferOf(basePicture))
-      .resize(800)
-      .webp()
-      .toBuffer()
-  );
+  const data = await transform(await bufferOf(basePicture), (image, track) => track(image.resize(800 / image.width)).writeToBuffer('.webp', { keep: 'none' }));
+  await writeAtomic('img/3.webp', data);
+}
+async function composite(base: Buffer, overlay: Buffer, left: number, top: number, watermark: boolean) {
+  return transform(base, (image, track, ext, vips) => {
+    const layer = track(vips.Image.newFromBuffer(overlay));
+    const output = track(image.composite2(layer, watermark ? 'overlay' : 'over', { x: left, y: top }));
+    return watermark ? output.writeToBuffer('.webp', { Q: 90 }) : output.writeToBuffer(ext);
+  });
 }
 export async function addText(basePicture, font, newFilePath) {
   const { fontSize, text, color, left, top } = font;
-  const input = Buffer.from(
-    textToSvg.loadSync().getSVG(text, { fontSize, anchor: 'left top', attributes: { fill: color } })
-  );
-  await writeAtomic(
-    newFilePath,
-    await sharp(await bufferOf(basePicture))
-      .composite([{ input, top, left }])
-      .withMetadata()
-      .toBuffer()
-  );
+  const input = Buffer.from(textToSvg.loadSync().getSVG(text, { fontSize, anchor: 'left top', attributes: { fill: color } }));
+  await writeAtomic(newFilePath, await composite(await bufferOf(basePicture), input, left, top, false));
 }
 export async function addWatermark(basePicture, watermarkPicture, newFilePath) {
-  const input = await bufferOf(watermarkPicture);
-  await writeAtomic(
-    newFilePath,
-    await sharp(await bufferOf(basePicture))
-      .composite([{ input, blend: 'overlay', left: 50, top: 50 }])
-      .withMetadata()
-      .webp({ quality: 90 })
-      .toBuffer()
-  );
+  await writeAtomic(newFilePath, await composite(await bufferOf(basePicture), await bufferOf(watermarkPicture), 50, 50, true));
 }

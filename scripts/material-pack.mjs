@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import questions from '../public/apps/geng/geng.json' with { type: 'json' };
 import manifests from '../public/materials.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
-import sharp from 'sharp';
+import sizeOf from 'image-size';
 import { join } from 'node:path';
 const [key, versionText, source] = process.argv.slice(2);
 const version = Number(versionText);
@@ -24,7 +24,7 @@ for (const name of names.sort()) {
   const bytes = execFileSync('git', ['cat-file', 'blob', oid], { maxBuffer: 8 * 1024 * 1024 });
   if (
     !(key === 'meme'
-      ? ['png', 'jpeg'].includes((await sharp(bytes).metadata()).format)
+      ? ['png', 'jpg'].includes(sizeOf(bytes).type)
       : bytes.toString('ascii', 0, 3) === 'GIF')
   )
     throw Error(name);

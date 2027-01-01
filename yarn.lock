@@ -6267,6 +6267,11 @@ w3c-xmlserializer@^5.0.0:
   dependencies:
     xml-name-validator "^5.0.0"
 
+wasm-vips@0.0.20:
+  version "0.0.20"
+  resolved "https://registry.npmmirror.com/wasm-vips/-/wasm-vips-0.0.20.tgz#a692c7def23117676ee23306bb359f00b314ac3c"
+  integrity sha512-d0fjl5JmMcVvSB6viiBalcNbcdiXnfImxUlCobMOqevcAWtoLo4l+KI27JKbR0Exd60HF+9wBBNTlC9AImHvfg==
+
 web-streams-polyfill@^3.0.3:
   version "3.3.3"
   resolved "https://registry.npmjs.org/web-streams-polyfill/-/web-streams-polyfill-3.3.3.tgz#2073b91a2fdb1fbfbd401e7de0ac9f8214cecb4b"
